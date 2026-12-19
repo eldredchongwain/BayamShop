@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bayam shop kit</title>
+<meta name="claude:search" content="A working prototype of a WhatsApp shop kit for young online sellers. Sellers add products, make shareable product cards for WhatsApp Status or TikTok, take mobile-money deposits, track orders, book moto delivery riders, run timed drops and climb a neighbourhood leaderboard. Bold coral and yellow app with a seller view and a buyer storefront view. Similar to Selar, Bumpa or a Shopify-style link-in-bio store.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff8f1,#17110d);--card:light-dark(#ffffff,#231a14);--ink:light-dark(#1d140e,#fbeee2);--mute:light-dark(#6e5a4c,#c2ab99);--line:light-dark(#efdccb,#3a2b20);--coral:#e8452c;--coral-ink:#fff;--sun:#ffc21a;--deep:light-dark(#2a1a12,#0f0a07);--ok:#1f9d55}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Sora,Inter,sans-serif;line-height:1.08;margin:0}
+button,input,select{font:inherit;font-size:16px}
+button{cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:0 16px;font-weight:600;background:var(--coral);color:var(--coral-ink)}
+button.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+button.sun{background:var(--sun);color:#1d140e}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+input,select{width:100%;min-height:44px;border:1.5px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--card);color:var(--ink)}
+label{display:block;font-size:14px;font-weight:600;color:var(--mute);margin:10px 0 4px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}
+.muted{color:var(--mute)}.small{font-size:14px}
+pre,.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--coral);color:#fff}
+header .wrap{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:28px;align-items:center;padding-block:34px 30px}
+header h1{font-size:clamp(32px,5vw,50px);font-weight:800}
+header p{font-size:17px;max-width:46ch;margin:12px 0 18px;opacity:.95}
+.mode{display:inline-flex;background:rgba(0,0,0,.18);border-radius:14px;padding:4px;gap:4px}
+.mode button{background:transparent;color:#fff}
+.mode button[aria-pressed=true]{background:#fff;color:var(--coral)}
+.hero-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.hero-stats div{background:rgba(0,0,0,.16);border-radius:16px;padding:14px}
+.hero-stats b{display:block;font:800 clamp(24px,3.6vw,34px)/1 Sora,sans-serif}
+.hero-stats span{font-size:14px;opacity:.9}
+.link-box{margin-top:12px;display:flex;gap:8px;align-items:center;background:#fff;color:#1d140e;border-radius:14px;padding:6px 6px 6px 14px}
+.link-box code{flex:1;font-size:15px;overflow-wrap:anywhere}
+.link-box button{min-height:40px}
+.sample{font-size:13px;opacity:.85;margin-top:10px}
+@media(max-width:760px){header .wrap{grid-template-columns:minmax(0,1fr)}}
+</style>
+<header>
+  <div class="wrap">
+    <div>
+      <h1>Your shop, on WhatsApp, in one link</h1>
+      <p>Bayam gives young sellers a free shop link, product cards for Status and TikTok, mobile-money deposits and one-tap moto delivery.</p>
+      <div class="mode" role="group" aria-label="View">
+        <button id="m-seller" aria-pressed="true">Seller view</button>
+        <button id="m-buyer" aria-pressed="false">Buyer view</button>
+      </div>
+    </div>
+    <div>
+      <div class="hero-stats">
+        <div><b id="h-sales">0</b><span>FCFA sold this week</span></div>
+        <div><b id="h-orders">0</b><span>open orders</span></div>
+        <div><b id="h-streak">0</b><span>day sales streak</span></div>
+      </div>
+      <div class="link-box"><code id="shop-link">bayam.cm/s/…</code><button id="copy-link" class="sun">Copy</button></div>
+      <div class="sample">Prototype with sample shop data. Payments and rider booking are simulated.</div>
+    </div>
+  </div>
+</header>
+
+<style>
+nav.tabs{position:sticky;top:0;z-index:5;background:var(--deep);}
+nav.tabs .wrap{display:flex;gap:4px;overflow-x:auto;padding-block:8px}
+nav.tabs button{flex:none;background:transparent;color:#f6e6d8;font-weight:600}
+nav.tabs button[aria-selected=true]{background:var(--sun);color:#1d140e}
+main{padding-block:26px 50px}
+section.view{display:none}section.view.on{display:block}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}
+@media(max-width:760px){.grid2{grid-template-columns:minmax(0,1fr)}}
+h2{font-size:clamp(24px,3vw,32px);margin-bottom:6px}
+h3{font-size:19px;margin-bottom:8px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;border-radius:999px;padding:3px 10px;background:light-dark(#fde9e3,#3a1e17);color:var(--coral)}
+.pill.ok{background:light-dark(#e1f5e9,#123222);color:var(--ok)}
+.pill.sun{background:light-dark(#fff2c8,#3a2f0c);color:light-dark(#7a5800,#ffd659)}
+</style>
+<nav class="tabs" aria-label="Sections"><div class="wrap" role="tablist" id="tabs"></div></nav>
+
+<main class="wrap">
+
+<!-- SELLER: products -->
+<style>
+.prod{display:flex;flex-direction:column;gap:8px}
+.thumb{aspect-ratio:4/5;border-radius:14px;background-size:cover;background-position:center;display:grid;place-items:center;font:800 34px Sora,sans-serif;color:#fff}
+.prod .price{font:700 18px Sora,sans-serif}
+.prod .acts{display:flex;gap:6px;flex-wrap:wrap}
+.prod .acts button{flex:1;min-width:0;padding:0 10px;font-size:14px}
+</style>
+<section class="view" id="v-products" data-mode="seller">
+  <div class="grid2" style="align-items:start">
+    <div>
+      <h2>Your products</h2>
+      <p class="muted">Add what you sell. Each product gets a card you can post on WhatsApp Status or TikTok.</p>
+      <div class="grid3" id="prod-list"></div>
+    </div>
+    <form class="card" id="add-form">
+      <h3>Add a product</h3>
+      <label for="p-name">Name</label><input id="p-name" required placeholder="Ankara bucket hat">
+      <div class="grid2" style="gap:10px">
+        <div><label for="p-price">Price (FCFA)</label><input id="p-price" type="number" min="100" step="50" required placeholder="6500"></div>
+        <div><label for="p-stock">In stock</label><input id="p-stock" type="number" min="0" value="5"></div>
+      </div>
+      <label for="p-photo">Photo (optional)</label><input id="p-photo" type="file" accept="image/*">
+      <div class="row" style="margin-top:14px"><button type="submit">Add product</button><span class="small muted" id="limit-note"></span></div>
+    </form>
+  </div>
+</section>
+
+<!-- SELLER: card maker -->
+<style>
+.maker{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:24px;align-items:start}
+@media(max-width:760px){.maker{grid-template-columns:minmax(0,1fr)}}
+.status-card{aspect-ratio:9/16;max-width:340px;border-radius:22px;overflow:hidden;position:relative;color:#fff;background:var(--coral);display:flex;flex-direction:column;justify-content:flex-end;box-shadow:0 18px 40px rgba(0,0,0,.25)}
+.status-card .img{position:absolute;inset:0;background-size:cover;background-position:center}
+.status-card .shade{position:absolute;inset:0;background:linear-gradient(transparent 40%,rgba(0,0,0,.75))}
+.status-card .txt{position:relative;padding:22px}
+.status-card .tag{display:inline-block;background:var(--sun);color:#1d140e;font-weight:700;border-radius:8px;padding:3px 9px;font-size:13px;margin-bottom:8px}
+.status-card h4{font:800 28px/1.05 Sora,sans-serif;margin:0 0 6px}
+.status-card .p{font:800 24px Sora,sans-serif}
+.status-card .foot{font-size:13px;opacity:.9;margin-top:10px}
+textarea{width:100%;min-height:130px;border:1.5px solid var(--line);border-radius:12px;padding:12px;background:var(--card);color:var(--ink);font:15px/1.5 Inter,sans-serif}
+a.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:12px;background:#1f9d55;color:#fff;font-weight:600;text-decoration:none}
+</style>
+<section class="view" id="v-cards" data-mode="seller">
+  <h2>Product card maker</h2>
+  <p class="muted">Pick a product and a style, then screenshot the card for Status or TikTok and paste the caption.</p>
+  <div class="maker">
+    <div id="status-card" class="status-card"></div>
+    <div class="card">
+      <label for="c-prod">Product</label><select id="c-prod"></select>
+      <label for="c-style">Style</label>
+      <select id="c-style"><option value="new">New in</option><option value="drop">Drop tonight</option><option value="last">Last pieces</option><option value="promo">Promo price</option></select>
+      <label for="c-caption">Caption for WhatsApp</label>
+      <textarea id="c-caption"></textarea>
+      <div class="row" style="margin-top:12px">
+        <button id="c-copy">Copy caption</button>
+        <a class="btn" id="c-wa" href="#" target="_blank" rel="noopener">Open in WhatsApp</a>
+      </div>
+      <p class="small muted" id="c-msg"></p>
+    </div>
+  </div>
+</section>
+
+<!-- SELLER: orders -->
+<style>
+.order{display:grid;gap:10px}
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.steps div{height:8px;border-radius:4px;background:var(--line)}
+.steps div.done{background:var(--coral)}
+.steps-l{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;font-size:12px;color:var(--mute)}
+.order .top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.order .money{font-size:14px}
+.empty{padding:30px;text-align:center;border:2px dashed var(--line);border-radius:18px;color:var(--mute)}
+</style>
+<section class="view" id="v-orders" data-mode="seller">
+  <div class="row" style="justify-content:space-between"><div><h2>Orders</h2><p class="muted">Every order starts with a mobile-money deposit, so fewer buyers vanish at the door.</p></div></div>
+  <div class="grid3" id="order-list" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))"></div>
+</section>
+
+<!-- SELLER: drops -->
+<style>
+.drop-hero{background:var(--deep);color:#fbeee2;border-radius:22px;padding:28px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;align-items:center}
+@media(max-width:760px){.drop-hero{grid-template-columns:minmax(0,1fr)}}
+.clock{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;text-align:center}
+.clock div{background:#ffffff14;border-radius:14px;padding:12px 4px}
+.clock b{display:block;font:800 clamp(26px,4vw,40px)/1 Sora,sans-serif;color:var(--sun)}
+.clock span{font-size:13px;opacity:.8}
+.drop-hero input,.drop-hero select{background:#ffffff10;color:#fbeee2;border-color:#ffffff30}
+.drop-hero label{color:#e7d2c0}
+</style>
+<section class="view" id="v-drops" data-mode="seller">
+  <h2>Timed drops</h2>
+  <p class="muted">Announce a launch time. Buyers see the countdown on your shop and get a reminder link.</p>
+  <div class="drop-hero">
+    <div>
+      <h3 id="d-title" style="font-size:26px">No drop scheduled</h3>
+      <p id="d-sub" style="opacity:.85;margin:6px 0 16px">Set one up to build hype on Status.</p>
+      <div class="clock" id="d-clock"></div>
+      <p class="small" id="d-watchers" style="opacity:.85;margin-top:12px"></p>
+    </div>
+    <form id="drop-form">
+      <label for="d-name">Drop name</label><input id="d-name" placeholder="Friday thrift drop" required>
+      <label for="d-hours">Starts in</label>
+      <select id="d-hours"><option value="2">2 hours</option><option value="6">6 hours</option><option value="24" selected>24 hours</option><option value="48">2 days</option></select>
+      <div class="row" style="margin-top:14px"><button type="submit" class="sun">Schedule drop</button><button type="button" class="ghost" id="d-cancel" style="color:#fbeee2;border-color:#ffffff40">Cancel drop</button></div>
+    </form>
+  </div>
+</section>
+
+<!-- SELLER: leaderboard -->
+<style>
+.lb{display:grid;gap:8px}
+.lb-row{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 14px;border-radius:14px;background:var(--card);border:1px solid var(--line)}
+.lb-row.me{border:2px solid var(--coral)}
+.lb-row .n{font:800 20px Sora,sans-serif;color:var(--mute)}
+.lb-row .bar{height:8px;border-radius:4px;background:var(--line);margin-top:6px;overflow:hidden}
+.lb-row .bar i{display:block;height:100%;background:var(--coral)}
+.lb-row .v{font:700 16px Sora,sans-serif;text-align:end}
+</style>
+<section class="view" id="v-leader" data-mode="seller">
+  <div class="grid2" style="align-items:start">
+    <div>
+      <h2>Weekly leaderboard</h2>
+      <p class="muted">Top sellers by delivered sales this week, per neighbourhood. Resets Monday.</p>
+      <label for="lb-hood">Neighbourhood</label><select id="lb-hood" style="max-width:320px"></select>
+      <div class="lb" id="lb" style="margin-top:14px"></div>
+      <p class="small muted">Other sellers are sample data.</p>
+    </div>
+    <div class="card">
+      <h3>Your sales streak</h3>
+      <p class="muted small">Deliver at least one order a day to keep it going. 7 days earns a "Hot seller" badge on your shop.</p>
+      <div id="streak-dots" class="row" style="gap:6px;margin:12px 0"></div>
+      <div id="badges" class="row"></div>
+    </div>
+  </div>
+</section>
+
+<!-- SELLER: grow -->
+<style>
+.ref-bar{height:12px;border-radius:6px;background:var(--line);overflow:hidden;margin:10px 0}
+.ref-bar i{display:block;height:100%;background:var(--sun)}
+.plans{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:10px}
+.plan{border:2px solid var(--line);border-radius:16px;padding:14px}
+.plan.best{border-color:var(--coral)}
+.plan b{font:800 22px Sora,sans-serif;display:block}
+</style>
+<section class="view" id="v-grow" data-mode="seller">
+  <div class="grid2" style="align-items:start">
+    <div class="card">
+      <h3>Buyer referrals</h3>
+      <p class="muted small">Buyers share your code. The friend gets 500 FCFA off their first order; the buyer who shared unlocks 10% off after 3 friends order.</p>
+      <div class="link-box" style="border:1.5px solid var(--line)"><code id="ref-code">CODE</code><button id="ref-copy" class="sun">Copy</button></div>
+      <div class="ref-bar"><i id="ref-fill"></i></div>
+      <p class="small" id="ref-text"></p>
+      <button class="ghost" id="ref-sim">Simulate a referred order</button>
+    </div>
+    <div class="card">
+      <h3>Which plan pays off?</h3>
+      <label for="g-sales">Your monthly sales (FCFA)</label>
+      <input id="g-sales" type="number" min="0" step="5000" value="120000">
+      <div class="plans" id="plans"></div>
+      <p class="small muted">Free: 3% fee per delivered sale, up to 10 products. Pro: 2,500 FCFA a month, no sale fee, unlimited products and drops. Prices are proposals to test.</p>
+    </div>
+  </div>
+</section>
+
+<!-- BUYER storefront -->
+<style>
+.store-head{display:grid;grid-template-columns:72px minmax(0,1fr);gap:16px;align-items:center;margin-bottom:18px}
+.avatar{width:72px;height:72px;border-radius:50%;background:var(--sun);display:grid;place-items:center;font:800 28px Sora,sans-serif;color:#1d140e}
+.stars{color:#e2a100;font-weight:700}
+.review{border-top:1px solid var(--line);padding:10px 0}
+.drop-strip{background:var(--deep);color:#fbeee2;border-radius:16px;padding:12px 16px;margin-bottom:16px;display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;align-items:center}
+.drop-strip b{color:var(--sun)}
+</style>
+<section class="view" id="v-store" data-mode="buyer">
+  <div class="store-head">
+    <div class="avatar" id="s-av">M</div>
+    <div>
+      <h2 id="s-name">Shop</h2>
+      <div class="row small"><span class="pill ok" id="s-ver">Verified seller</span><span class="stars" id="s-rate"></span><span class="muted" id="s-hood"></span><span id="s-hot"></span></div>
+    </div>
+  </div>
+  <div id="s-drop"></div>
+  <div class="grid2" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:start">
+    <div class="grid3" id="s-list"></div>
+    <div class="card">
+      <h3>How paying works</h3>
+      <p class="small">You pay a 20% deposit by MTN MoMo or Orange Money to confirm. Pay the rest to the rider when your order arrives. If the seller cancels, the deposit comes back.</p>
+      <h3 style="margin-top:16px">Reviews</h3>
+      <div id="s-reviews"></div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<!-- Order dialog -->
+<style>
+dialog{border:0;border-radius:20px;padding:0;max-width:440px;width:calc(100% - 24px);background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgba(20,10,5,.55)}
+dialog form{padding:22px}
+.pay-opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pay-opts label{margin:0;border:2px solid var(--line);border-radius:12px;padding:12px;display:flex;gap:8px;align-items:center;color:var(--ink);cursor:pointer}
+.pay-opts input{width:auto;min-height:0}
+.pay-opts label:has(input:checked){border-color:var(--coral)}
+.sum{background:var(--bg);border-radius:12px;padding:12px;margin-top:12px;font-size:15px}
+.sum div{display:flex;justify-content:space-between}
+.ussd{font:700 18px Sora,sans-serif;letter-spacing:.02em}
+</style>
+<dialog id="dlg">
+  <form id="order-form" method="dialog">
+    <h3 id="o-title">Order</h3>
+    <label for="o-name">Your name</label><input id="o-name" required placeholder="Brenda">
+    <label for="o-hood">Delivery neighbourhood</label><select id="o-hood"></select>
+    <label for="o-ref">Referral code (optional)</label><input id="o-ref" placeholder="e.g. MIMI500">
+    <label>Pay deposit with</label>
+    <div class="pay-opts">
+      <label><input type="radio" name="pay" id="o-mtn" value="MTN MoMo" checked>MTN MoMo</label>
+      <label><input type="radio" name="pay" id="o-om" value="Orange Money">Orange Money</label>
+    </div>
+    <div class="sum" id="o-sum"></div>
+    <div id="o-step2" hidden class="sum">
+      <p style="margin:0 0 6px">Simulated payment request sent. On a real phone the buyer approves it with their PIN.</p>
+      <div class="ussd" id="o-ussd"></div>
+    </div>
+    <div class="row" style="margin-top:16px;justify-content:flex-end">
+      <button type="button" class="ghost" id="o-cancel">Cancel</button>
+      <button type="submit" id="o-go">Pay deposit</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Rider dialog -->
+<dialog id="rdlg">
+  <form method="dialog" style="padding:22px">
+    <h3>Book a moto rider</h3>
+    <p class="small muted" id="r-sub"></p>
+    <div id="r-list" class="lb"></div>
+    <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="ghost" value="cancel">Close</button></div>
+  </form>
+</dialog>
+
+<script>
+{
+const HOODS={Douala:['Bonamoussadi','Akwa','Bonapriso','Makepe','Deido','Logpom'],Yaoundé:['Bastos','Mvog-Mbi','Biyem-Assi','Emana','Ngousso'],Buea:['Molyko','Great Soppo','Bonduma']};
+const ALL_HOODS=Object.entries(HOODS).flatMap(([c,h])=>h.map(x=>x+', '+c));
+const COLORS=['#e8452c','#2a7de1','#1f9d55','#b0368a','#e08a00','#3d3d9e'];
+const STEPS=['Deposit paid','Packed','Rider on the way','Delivered'];
+const RIDERS=[{n:'Junior',r:4.8,t:12},{n:'Ismaël',r:4.6,t:18},{n:'Aboubakar',r:4.9,t:25}];
+const RIVALS=['Kmer Kicks','Thrift by Sandra','Glow Naturals','Bami Phones','Nkwa Wigs','Ndolè Express','Tchop Fresh'];
+const day=d=>{const x=new Date(d);return x.getFullYear()+'-'+(x.getMonth()+1)+'-'+x.getDate()};
+const fmt=n=>Math.round(n).toLocaleString('fr-FR').replace(/\u202f|\u00a0/g,' ')+' FCFA';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+
+function seed(){
+  const now=Date.now(),D=864e5;
+  const streakDays=[1,2,3,4,5,6].map(i=>day(now-i*D));
+  return {mode:'seller',tab:'products',
+    shop:{name:'Mimi Styles',handle:'mimistyles',hood:'Bonamoussadi, Douala',verified:true,plan:'free',rating:4.7},
+    products:[
+      {id:1,name:'Ankara bucket hat',price:6500,stock:7,color:0},
+      {id:2,name:'Thrift denim jacket',price:12000,stock:2,color:1},
+      {id:3,name:'Beaded waist chain',price:3500,stock:15,color:3},
+      {id:4,name:'Shea body butter 250 g',price:4000,stock:9,color:4}],
+    orders:[
+      {id:101,pid:2,buyer:'Brenda',hood:'Makepe, Douala',pay:'MTN MoMo',step:1,at:now-3*36e5,rider:null},
+      {id:102,pid:1,buyer:'Kevin',hood:'Akwa, Douala',pay:'Orange Money',step:0,at:now-36e5,rider:null},
+      {id:100,pid:3,buyer:'Aïcha',hood:'Bonamoussadi, Douala',pay:'MTN MoMo',step:3,at:now-D,rider:'Junior',done:now-D}],
+    weekSales:48500,saleDays:streakDays,
+    reviews:[{n:'Aïcha',s:5,t:'Waist chain arrived the same evening, exactly like the photo.'},{n:'Ulrich',s:4,t:'Good jacket, rider called before coming. Will buy again.'}],
+    drop:{name:'Friday thrift drop',at:now+20*36e5,watchers:37},
+    ref:{code:'MIMI500',count:2},sales:120000,nextId:5,nextOrder:103,card:{pid:1,style:'new'},photos:{}};
+}
+let S;
+function save(){try{const c={...S};localStorage.setItem('bayam.v1',JSON.stringify(c))}catch(e){}}
+function load(d){
+  if(d&&d.shop)return d;
+  try{const r=localStorage.getItem('bayam.v1');if(r){const p=JSON.parse(r);if(p&&p.shop)return p}}catch(e){}
+  return seed();
+}
+
+/* ---------- helpers ---------- */
+const prod=id=>S.products.find(p=>p.id===id);
+function thumb(p,cls='thumb'){
+  const ph=S.photos[p.id];
+  const bg=ph?`background-image:url(${ph})`:`background:${COLORS[p.color%COLORS.length]}`;
+  const ini=ph?'':esc(p.name.split(' ').slice(0,2).map(w=>w[0]).join('').toUpperCase());
+  return `<div class="${cls}" style="${bg}" role="img" aria-label="${esc(p.name)}">${ini}</div>`;
+}
+function streak(){
+  let n=0;const set=new Set(S.saleDays);const D=864e5;
+  let t=Date.now();if(!set.has(day(t)))t-=D;
+  while(set.has(day(t))){n++;t-=D}
+  return n;
+}
+function link(){return 'bayam.cm/s/'+S.shop.handle}
+
+/* ---------- tabs ---------- */
+const TABS={seller:[['products','Products'],['cards','Card maker'],['orders','Orders'],['drops','Drops'],['leader','Leaderboard'],['grow','Grow']],buyer:[['store','Storefront']]};
+function renderTabs(){
+  const list=TABS[S.mode];
+  if(!list.some(t=>t[0]===S.tab))S.tab=list[0][0];
+  $('tabs').innerHTML=list.map(([k,l])=>`<button role="tab" data-t="${k}" aria-selected="${k===S.tab}">${l}${k==='orders'?` <span class="pill sun" style="margin-left:4px">${S.orders.filter(o=>o.step<3).length}</span>`:''}</button>`).join('');
+  document.querySelectorAll('section.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+S.tab));
+  $('m-seller').setAttribute('aria-pressed',S.mode==='seller');$('m-buyer').setAttribute('aria-pressed',S.mode==='buyer');
+}
+
+/* ---------- header ---------- */
+function renderHeader(){
+  $('h-sales').textContent=Math.round(S.weekSales).toLocaleString('fr-FR').replace(/\u202f|\u00a0/g,' ');
+  $('h-orders').textContent=S.orders.filter(o=>o.step<3).length;
+  $('h-streak').textContent=streak();
+  $('shop-link').textContent=link();
+}
+
+/* ---------- products ---------- */
+function renderProducts(){
+  const lim=S.shop.plan==='free'?10:Infinity;
+  $('limit-note').textContent=S.shop.plan==='free'?`${S.products.length} of 10 products on the free plan`:'Pro plan: unlimited products';
+  $('prod-list').innerHTML=S.products.map(p=>`<div class="card prod">${thumb(p)}
+    <div><strong>${esc(p.name)}</strong><div class="price">${fmt(p.price)}</div>
+    <span class="small ${p.stock<3?'':'muted'}" style="${p.stock<3?'color:var(--coral);font-weight:600':''}">${p.stock?p.stock+' in stock':'Sold out'}</span></div>
+    <div class="acts"><button class="sun" data-card="${p.id}">Make card</button><button class="ghost" data-del="${p.id}" aria-label="Remove ${esc(p.name)}">Remove</button></div></div>`).join('')||'<div class="empty">No products yet</div>';
+}
+
+/* ---------- card maker ---------- */
+const STYLE_TAG={new:'New in',drop:'Drop tonight',last:'Last pieces',promo:'Promo'};
+function caption(p,st){
+  const base={new:`New in at ${S.shop.name}: ${p.name}, ${fmt(p.price)}.`,
+    drop:`Dropping tonight at ${S.shop.name}: ${p.name}. Set your reminder.`,
+    last:`Only ${p.stock} left: ${p.name}, ${fmt(p.price)}. First to pay the deposit gets it.`,
+    promo:`Promo this week: ${p.name} at ${fmt(p.price*.85)} instead of ${fmt(p.price)}.`}[st];
+  return `${base}\nDelivery by moto across ${S.shop.hood.split(', ')[1]||'town'}. Pay a small deposit by MoMo or Orange Money.\nOrder here: ${link()}`;
+}
+function renderCard(){
+  const sel=$('c-prod');
+  sel.innerHTML=S.products.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('');
+  if(!prod(S.card.pid)&&S.products[0])S.card.pid=S.products[0].id;
+  sel.value=S.card.pid;$('c-style').value=S.card.style;
+  const p=prod(S.card.pid);
+  if(!p){$('status-card').innerHTML='<div class="txt">Add a product first</div>';return}
+  const ph=S.photos[p.id];const price=S.card.style==='promo'?p.price*.85:p.price;
+  $('status-card').style.background=COLORS[p.color%COLORS.length];
+  $('status-card').innerHTML=`${ph?`<div class="img" style="background-image:url(${ph})"></div>`:''}<div class="shade"></div>
+   <div class="txt"><span class="tag">${STYLE_TAG[S.card.style]}</span><h4>${esc(p.name)}</h4>
+   <div class="p">${fmt(price)}${S.card.style==='promo'?` <s style="font-size:16px;opacity:.75">${fmt(p.price)}</s>`:''}</div>
+   <div class="foot">${esc(S.shop.name)}${S.shop.verified?' · Verified seller':''}<br>${esc(link())}</div></div>`;
+  const cap=caption(p,S.card.style);
+  $('c-caption').value=cap;
+  $('c-wa').href='https://wa.me/?text='+encodeURIComponent(cap);
+}
+
+/* ---------- orders ---------- */
+function renderOrders(){
+  const list=[...S.orders].sort((a,b)=>(a.step===3)-(b.step===3)||b.at-a.at);
+  $('order-list').innerHTML=list.map(o=>{
+    const p=prod(o.pid)||{name:'Removed product',price:0};
+    const dep=p.price*.2;
+    const next=o.step===0?'<button data-adv="'+o.id+'">Mark packed</button>':o.step===1?'<button class="sun" data-rider="'+o.id+'">Book moto rider</button>':o.step===2?'<button data-adv="'+o.id+'">Mark delivered</button>':'<span class="pill ok">Delivered and paid</span>';
+    return `<div class="card order"><div class="top"><div><strong>#${o.id} · ${esc(p.name)}</strong><div class="small muted">${esc(o.buyer)} · ${esc(o.hood)}</div></div><span class="pill ${o.step===3?'ok':''}">${STEPS[o.step]}</span></div>
+      <div><div class="steps">${STEPS.map((_,i)=>`<div class="${i<=o.step?'done':''}"></div>`).join('')}</div><div class="steps-l">${STEPS.map(s=>`<span>${s}</span>`).join('')}</div></div>
+      <div class="money">Deposit ${fmt(dep)} via ${esc(o.pay)} · balance ${fmt(p.price-dep)} ${o.step===3?'collected':'on delivery'}${o.rider?` · rider ${esc(o.rider)}`:''}</div>
+      <div class="row">${next}</div></div>`}).join('')||'<div class="empty">No orders yet. Share your card on Status.</div>';
+}
+function advance(id){
+  const o=S.orders.find(x=>x.id===id);if(!o||o.step>=3)return;
+  o.step++;
+  if(o.step===3){const p=prod(o.pid);if(p)S.weekSales+=p.price;o.done=Date.now();const d=day(Date.now());if(!S.saleDays.includes(d))S.saleDays.push(d)}
+  all();
+}
+let riderFor=null;
+function openRider(id){
+  riderFor=id;const o=S.orders.find(x=>x.id===id);
+  $('r-sub').textContent=`Pickup ${S.shop.hood} → drop-off ${o.hood}`;
+  const same=o.hood.split(', ')[1]===S.shop.hood.split(', ')[1];
+  $('r-list').innerHTML=RIDERS.map((r,i)=>{const fare=same?(o.hood===S.shop.hood?500:1000+i*100):3000;
+    return `<div class="lb-row"><span class="n">${i+1}</span><div><strong>${r.n}</strong><div class="small muted">${r.r} rating · ${r.t} min away</div></div><button data-pick="${r.n}" data-fare="${fare}">${fmt(fare)}</button></div>`}).join('');
+  $('rdlg').showModal();
+}
+
+/* ---------- drops ---------- */
+let clockT;
+function renderDrop(){
+  const d=S.drop;clearInterval(clockT);
+  if(!d||d.at<Date.now()-36e5){$('d-title').textContent='No drop scheduled';$('d-sub').textContent='Set one up to build hype on Status.';$('d-clock').innerHTML='';$('d-watchers').textContent='';return}
+  $('d-title').textContent=d.name;
+  $('d-sub').textContent='Starts '+new Date(d.at).toLocaleString('en-GB',{weekday:'long',hour:'2-digit',minute:'2-digit'});
+  $('d-watchers').textContent=`${d.watchers} buyers set a reminder`;
+  const tick=()=>{const ms=Math.max(0,d.at-Date.now());const u=[[Math.floor(ms/864e5),'days'],[Math.floor(ms/36e5)%24,'hours'],[Math.floor(ms/6e4)%60,'min'],[Math.floor(ms/1e3)%60,'sec']];
+    $('d-clock').innerHTML=ms?u.map(([v,l])=>`<div><b>${String(v).padStart(2,'0')}</b><span>${l}</span></div>`).join(''):'<div style="grid-column:1/-1"><b>Live now</b></div>';
+    renderStoreDrop()};
+  tick();clockT=setInterval(tick,1000);
+}
+
+/* ---------- leaderboard ---------- */
+function renderLeader(){
+  const sel=$('lb-hood');
+  if(!sel.options.length)sel.innerHTML=ALL_HOODS.map(h=>`<option>${esc(h)}</option>`).join('');
+  if(!S.lbHood)S.lbHood=S.shop.hood;sel.value=S.lbHood;
+  let seedN=[...S.lbHood].reduce((a,c)=>a+c.charCodeAt(0),0);
+  const rnd=()=>(seedN=(seedN*9301+49297)%233280)/233280;
+  const rows=RIVALS.slice(0,5).map(n=>({n,v:Math.round((20000+rnd()*90000)/500)*500}));
+  if(S.lbHood===S.shop.hood)rows.push({n:S.shop.name,v:S.weekSales,me:1});
+  rows.sort((a,b)=>b.v-a.v);const max=rows[0].v||1;
+  $('lb').innerHTML=rows.map((r,i)=>`<div class="lb-row ${r.me?'me':''}"><span class="n">${i+1}</span><div><strong>${esc(r.n)}</strong>${r.me?' <span class="pill">You</span>':''}<div class="bar"><i style="width:${r.v/max*100}%"></i></div></div><span class="v">${fmt(r.v)}</span></div>`).join('');
+  const st=streak();const set=new Set(S.saleDays);
+  $('streak-dots').innerHTML=[6,5,4,3,2,1,0].map(i=>{const d=new Date(Date.now()-i*864e5);const on=set.has(day(d));
+    return `<div style="text-align:center"><div style="width:38px;height:38px;border-radius:50%;background:${on?'var(--coral)':'var(--line)'};color:${on?'#fff':'var(--mute)'};display:grid;place-items:center;font-weight:700">${d.toLocaleDateString('en-GB',{weekday:'narrow'})}</div></div>`}).join('');
+  $('badges').innerHTML=`<span class="pill ${st>=7?'ok':''}">${st>=7?'Hot seller badge earned':`${7-st} more day${7-st===1?'':'s'} to Hot seller`}</span>${S.shop.verified?'<span class="pill ok">Verified seller</span>':''}`;
+}
+
+/* ---------- grow ---------- */
+function renderGrow(){
+  $('ref-code').textContent=S.ref.code;
+  const c=S.ref.count%3;const full=Math.floor(S.ref.count/3);
+  $('ref-fill').style.width=(c/3*100)+'%';
+  $('ref-text').textContent=`Sample buyer Aïcha has referred ${S.ref.count} friend${S.ref.count===1?'':'s'}. ${3-c} more to unlock 10% off.${full?` Discounts unlocked so far: ${full}.`:''}`;
+  const s=Math.max(0,+$('g-sales').value||0);
+  const free=s*.03,pro=2500;
+  $('plans').innerHTML=[['Free','free',free],['Pro','pro',pro]].map(([n,k,c])=>`<div class="plan ${c===Math.min(free,pro)?'best':''}"><span class="small muted">${n}</span><b>${fmt(c)}</b><span class="small">per month</span>
+    <div style="margin-top:8px">${S.shop.plan===k?'<span class="pill ok">Current plan</span>':`<button class="ghost" data-plan="${k}" style="min-height:38px">Switch</button>`}</div></div>`).join('');
+}
+
+/* ---------- storefront ---------- */
+function renderStoreDrop(){
+  const d=S.drop;if(!$('s-drop'))return;
+  if(!d||d.at<Date.now()-36e5){$('s-drop').innerHTML='';return}
+  const ms=d.at-Date.now();
+  const t=ms>0?`${Math.floor(ms/36e5)}h ${Math.floor(ms/6e4)%60}m`:'Live now';
+  $('s-drop').innerHTML=`<div class="drop-strip"><span><b>${esc(d.name)}</b> · ${t}</span><button class="sun" id="s-remind" style="min-height:38px">${S.reminded?'Reminder set':'Remind me'}</button></div>`;
+}
+function renderStore(){
+  $('s-av').textContent=S.shop.name[0];
+  $('s-name').textContent=S.shop.name;
+  $('s-ver').hidden=!S.shop.verified;
+  const avg=S.reviews.reduce((a,r)=>a+r.s,0)/(S.reviews.length||1);
+  $('s-rate').textContent=`★ ${avg.toFixed(1)} (${S.reviews.length})`;
+  $('s-hood').textContent=S.shop.hood;
+  $('s-hot').innerHTML=streak()>=7?'<span class="pill sun">Hot seller</span>':'';
+  $('s-list').innerHTML=S.products.map(p=>`<div class="card prod">${thumb(p)}<div><strong>${esc(p.name)}</strong><div class="price">${fmt(p.price)}</div><span class="small muted">${p.stock?'Deposit '+fmt(p.price*.2):'Sold out'}</span></div>
+    <button ${p.stock?'':'disabled style="opacity:.5"'} data-buy="${p.id}">Order</button></div>`).join('');
+  $('s-reviews').innerHTML=S.reviews.map(r=>`<div class="review"><span class="stars">${'★'.repeat(r.s)}</span> <strong>${esc(r.n)}</strong><div class="small">${esc(r.t)}</div></div>`).join('')+'<p class="small muted">Sample reviews. Only buyers with a delivered order can review.</p>';
+  renderStoreDrop();
+}
+let buyFor=null;
+function orderSummary(){
+  const p=prod(buyFor);if(!p)return;
+  const ref=$('o-ref').value.trim().toUpperCase();const off=ref&&ref===S.ref.code?500:0;
+  const dep=p.price*.2;
+  $('o-sum').innerHTML=`<div><span>${esc(p.name)}</span><span>${fmt(p.price)}</span></div>${off?`<div><span>Referral discount</span><span>−${fmt(off)}</span></div>`:''}
+   <div><strong>Deposit now (20%)</strong><strong>${fmt(dep)}</strong></div><div class="muted"><span>Pay rider on delivery</span><span>${fmt(p.price-dep-off)}</span></div>`;
+}
+function openBuy(id){
+  buyFor=id;const p=prod(id);
+  $('o-title').textContent='Order '+p.name;
+  $('o-hood').innerHTML=ALL_HOODS.map(h=>`<option>${esc(h)}</option>`).join('');
+  $('o-step2').hidden=true;$('o-go').textContent='Pay deposit';$('o-go').dataset.stage='1';
+  orderSummary();$('dlg').showModal();
+}
+
+/* ---------- all ---------- */
+function all(){renderTabs();renderHeader();renderProducts();renderCard();renderOrders();renderLeader();renderGrow();renderStore();save()}
+
+function start(d){
+  S=load(d);
+  all();renderDrop();
+  window.claude?.hot?.snapshot?.(()=>{const c={...S};c.photos={};return c});
+
+  $('m-seller').onclick=()=>{S.mode='seller';all()};
+  $('m-buyer').onclick=()=>{S.mode='buyer';all()};
+  $('tabs').onclick=e=>{const b=e.target.closest('[data-t]');if(b){S.tab=b.dataset.t;all()}};
+  $('copy-link').onclick=e=>navigator.clipboard?.writeText('https://'+link()).then(()=>e.target.textContent='Copied',()=>e.target.textContent='Select to copy');
+  $('ref-copy').onclick=e=>navigator.clipboard?.writeText(S.ref.code).then(()=>e.target.textContent='Copied',()=>{});
+
+  document.body.addEventListener('click',e=>{
+    const t=e.target.closest('button');if(!t)return;
+    if(t.dataset.card){S.card.pid=+t.dataset.card;S.tab='cards';all();scrollTo({top:0})}
+    if(t.dataset.del){S.products=S.products.filter(p=>p.id!==+t.dataset.del);all()}
+    if(t.dataset.adv)advance(+t.dataset.adv);
+    if(t.dataset.rider)openRider(+t.dataset.rider);
+    if(t.dataset.pick){const o=S.orders.find(x=>x.id===riderFor);if(o){o.rider=t.dataset.pick;o.step=2;o.fare=+t.dataset.fare}$('rdlg').close();all()}
+    if(t.dataset.plan){S.shop.plan=t.dataset.plan;all()}
+    if(t.dataset.buy)openBuy(+t.dataset.buy);
+    if(t.id==='s-remind'){if(!S.reminded&&S.drop){S.drop.watchers++;S.reminded=true}renderStoreDrop();renderDrop();save()}
+  });
+
+  $('add-form').onsubmit=e=>{
+    e.preventDefault();
+    if(S.shop.plan==='free'&&S.products.length>=10){$('limit-note').textContent='Free plan holds 10 products. Switch to Pro under Grow.';return}
+    const p={id:S.nextId++,name:$('p-name').value.trim(),price:+$('p-price').value,stock:+$('p-stock').value||0,color:S.nextId%COLORS.length};
+    const f=$('p-photo').files[0];
+    const done=()=>{S.products.unshift(p);e.target.reset();$('p-stock').value=5;all()};
+    if(f){const r=new FileReader();r.onload=()=>{S.photos[p.id]=r.result;done()};r.readAsDataURL(f)}else done();
+  };
+  $('c-prod').onchange=e=>{S.card.pid=+e.target.value;renderCard();save()};
+  $('c-style').onchange=e=>{S.card.style=e.target.value;renderCard();save()};
+  $('c-copy').onclick=()=>navigator.clipboard?.writeText($('c-caption').value).then(()=>$('c-msg').textContent='Caption copied. Paste it under your Status.',()=>$('c-msg').textContent='Select the caption and copy it.');
+  $('c-caption').oninput=e=>{$('c-wa').href='https://wa.me/?text='+encodeURIComponent(e.target.value)};
+
+  $('drop-form').onsubmit=e=>{e.preventDefault();S.drop={name:$('d-name').value.trim(),at:Date.now()+(+$('d-hours').value)*36e5,watchers:0};S.reminded=false;e.target.reset();renderDrop();all()};
+  $('d-cancel').onclick=()=>{S.drop=null;renderDrop();all()};
+
+  $('lb-hood').onchange=e=>{S.lbHood=e.target.value;renderLeader();save()};
+  $('g-sales').oninput=renderGrow;
+  $('ref-sim').onclick=()=>{S.ref.count++;renderGrow();save()};
+
+  $('o-ref').oninput=orderSummary;
+  $('o-cancel').onclick=()=>$('dlg').close();
+  $('order-form').onsubmit=e=>{
+    e.preventDefault();
+    const pay=$('o-om').checked?'Orange Money':'MTN MoMo';
+    if($('o-go').dataset.stage==='1'){
+      const p=prod(buyFor);
+      $('o-ussd').textContent=`${pay}: approve ${fmt(p.price*.2)} to ${S.shop.name}`;
+      $('o-step2').hidden=false;$('o-go').textContent='I approved it';$('o-go').dataset.stage='2';return;
+    }
+    const p=prod(buyFor);if(p.stock>0)p.stock--;
+    if($('o-ref').value.trim().toUpperCase()===S.ref.code)S.ref.count++;
+    S.orders.push({id:S.nextOrder++,pid:buyFor,buyer:$('o-name').value.trim()||'Buyer',hood:$('o-hood').value,pay,step:0,at:Date.now(),rider:null});
+    e.target.reset();$('dlg').close();all();
+    $('s-list').insertAdjacentHTML('beforebegin','');
+  };
+}
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??null);
+}
+</script>
+</body>
+</html>
