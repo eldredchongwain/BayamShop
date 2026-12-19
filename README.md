@@ -18,6 +18,7 @@ A WhatsApp shop kit for young sellers in Cameroon. This is a clickable prototype
 
 ## Status
 
+- The app works in French and English (FR/EN switch in the header). It starts in French on French-language phones.
 - The whole app is one file, `index.html`, with no build step. Open it in a browser to run it.
 - All payments and rider bookings are simulated.
 - Data is saved only in the browser that opens the page (localStorage).
@@ -29,4 +30,4 @@ A WhatsApp shop kit for young sellers in Cameroon. This is a clickable prototype
 - Add a backend and database, for example Supabase.
 - Use a WhatsApp Business API number for order messages.
 - Recruit moto riders and set up a way to pay them.
-- Add a French version of the interface.
+

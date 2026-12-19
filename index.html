@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bayam shop kit</title>
-<meta name="claude:search" content="A working prototype of a WhatsApp shop kit for young online sellers. Sellers add products, make shareable product cards for WhatsApp Status or TikTok, take mobile-money deposits, track orders, book moto delivery riders, run timed drops and climb a neighbourhood leaderboard. Bold coral and yellow app with a seller view and a buyer storefront view. Similar to Selar, Bumpa or a Shopify-style link-in-bio store.">
+<meta name="claude:search" content="A working prototype of a WhatsApp shop kit for young online sellers. Sellers add products, make shareable product cards for WhatsApp Status or TikTok, take mobile-money deposits, track orders, book moto delivery riders, run timed drops and climb a neighbourhood leaderboard. Bold coral and yellow app with a seller view and a buyer storefront view, in French or English. Similar to Selar, Bumpa or a Shopify-style link-in-bio store.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -55,6 +55,10 @@ header p{font-size:17px;max-width:46ch;margin:12px 0 18px;opacity:.95}
       <div class="mode" role="group" aria-label="View">
         <button id="m-seller" aria-pressed="true">Seller view</button>
         <button id="m-buyer" aria-pressed="false">Buyer view</button>
+      </div>
+      <div class="mode" role="group" aria-label="Language" style="margin-inline-start:8px">
+        <button id="l-fr" aria-pressed="false" lang="fr">FR</button>
+        <button id="l-en" aria-pressed="true" lang="en">EN</button>
       </div>
     </div>
     <div>
@@ -335,21 +339,80 @@ dialog form{padding:22px}
 
 <script>
 {
+/* ---------- language ---------- */
+const FR={
+'Your shop, on WhatsApp, in one link':'Ta boutique sur WhatsApp, en un seul lien',
+'Bayam gives young sellers a free shop link, product cards for Status and TikTok, mobile-money deposits and one-tap moto delivery.':'Bayam donne aux jeunes vendeurs un lien de boutique gratuit, des visuels produits pour le Statut et TikTok, des acomptes par mobile money et la livraison à moto en un clic.',
+'Seller view':'Vue vendeur','Buyer view':'Vue acheteur',
+'FCFA sold this week':'FCFA vendus cette semaine','open orders':'commandes en cours','day sales streak':'jours de ventes d’affilée',
+'Copy':'Copier',
+'Prototype with sample shop data. Payments and rider booking are simulated.':'Prototype avec des données d’exemple. Les paiements et la réservation des motos sont simulés.',
+'Your products':'Tes produits',
+'Add what you sell. Each product gets a card you can post on WhatsApp Status or TikTok.':'Ajoute ce que tu vends. Chaque produit a son visuel à poster sur ton Statut WhatsApp ou sur TikTok.',
+'Add a product':'Ajouter un produit','Name':'Nom','Price (FCFA)':'Prix (FCFA)','In stock':'En stock','Photo (optional)':'Photo (facultatif)','Add product':'Ajouter',
+'Ankara bucket hat':'Bob en pagne',
+'Product card maker':'Créateur de visuels',
+'Pick a product and a style, then screenshot the card for Status or TikTok and paste the caption.':'Choisis un produit et un style, fais une capture du visuel pour ton Statut ou TikTok, puis colle la légende.',
+'Product':'Produit','New in':'Nouveauté','Drop tonight':'Drop ce soir','Last pieces':'Dernières pièces','Promo price':'Prix promo',
+'Caption for WhatsApp':'Légende pour WhatsApp','Copy caption':'Copier la légende','Open in WhatsApp':'Ouvrir dans WhatsApp',
+'Orders':'Commandes',
+'Every order starts with a mobile-money deposit, so fewer buyers vanish at the door.':'Chaque commande commence par un acompte mobile money : moins d’acheteurs qui disparaissent à la livraison.',
+'Timed drops':'Drops programmés',
+'Announce a launch time. Buyers see the countdown on your shop and get a reminder link.':'Annonce l’heure du lancement. Les acheteurs voient le compte à rebours sur ta boutique et reçoivent un rappel.',
+'Drop name':'Nom du drop','Starts in':'Commence dans','2 hours':'2 heures','6 hours':'6 heures','24 hours':'24 heures','2 days':'2 jours',
+'Schedule drop':'Programmer le drop','Cancel drop':'Annuler le drop','Friday thrift drop':'Drop friperie du vendredi',
+'Weekly leaderboard':'Classement de la semaine',
+'Top sellers by delivered sales this week, per neighbourhood. Resets Monday.':'Meilleurs vendeurs par ventes livrées cette semaine, par quartier. Remise à zéro le lundi.',
+'Neighbourhood':'Quartier','Other sellers are sample data.':'Les autres vendeurs sont des exemples.',
+'Your sales streak':'Ta série de ventes',
+'Deliver at least one order a day to keep it going. 7 days earns a "Hot seller" badge on your shop.':'Livre au moins une commande par jour pour la garder. 7 jours d’affilée te donnent le badge « Top vendeur » sur ta boutique.',
+'Buyer referrals':'Parrainage',
+'Buyers share your code. The friend gets 500 FCFA off their first order; the buyer who shared unlocks 10% off after 3 friends order.':'Les acheteurs partagent ton code. L’ami a 500 FCFA de réduction sur sa première commande ; celui qui a partagé débloque 10 % de réduction après 3 amis.',
+'Simulate a referred order':'Simuler une commande parrainée',
+'Which plan pays off?':'Quelle formule est la plus rentable ?','Your monthly sales (FCFA)':'Tes ventes mensuelles (FCFA)',
+'Free: 3% fee per delivered sale, up to 10 products. Pro: 2,500 FCFA a month, no sale fee, unlimited products and drops. Prices are proposals to test.':'Gratuit : 3 % de frais par vente livrée, jusqu’à 10 produits. Pro : 2 500 FCFA par mois, sans frais par vente, produits et drops illimités. Tarifs à tester.',
+'Verified seller':'Vendeur vérifié','How paying works':'Comment payer',
+'You pay a 20% deposit by MTN MoMo or Orange Money to confirm. Pay the rest to the rider when your order arrives. If the seller cancels, the deposit comes back.':'Tu paies un acompte de 20 % par MTN MoMo ou Orange Money pour confirmer, puis le reste au livreur à l’arrivée. Si le vendeur annule, l’acompte t’est remboursé.',
+'Reviews':'Avis','Your name':'Ton nom','Delivery neighbourhood':'Quartier de livraison','Referral code (optional)':'Code de parrainage (facultatif)',
+'Pay deposit with':'Payer l’acompte avec',
+'Simulated payment request sent. On a real phone the buyer approves it with their PIN.':'Demande de paiement simulée envoyée. Sur un vrai téléphone, l’acheteur valide avec son code PIN.',
+'Cancel':'Annuler','e.g. MIMI500':'ex. MIMI500','Book a moto rider':'Réserver un moto-taxi','Close':'Fermer',
+'View':'Vue','Language':'Langue','Sections':'Rubriques'
+};
+const STATIC=[];
+function captureStatic(){
+  const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{acceptNode:n=>n.parentElement.closest('script,style')?2:1});
+  let n;while(n=w.nextNode()){const k=n.nodeValue.replace(/\s+/g,' ').trim();if(FR[k])STATIC.push({n,k})}
+  document.querySelectorAll('[placeholder],[aria-label]').forEach(e=>['placeholder','aria-label'].forEach(a=>{const k=e.getAttribute(a);if(k&&FR[k])STATIC.push({e,a,k})}));
+}
+let S;
+const fr=()=>S.lang==='fr';
+const tr=(en,f)=>fr()?f:en;
+function applyStatic(){
+  document.documentElement.lang=S.lang;
+  for(const x of STATIC){const v=fr()?FR[x.k]:x.k;if(x.n)x.n.nodeValue=v;else x.e.setAttribute(x.a,v)}
+  $('l-fr').setAttribute('aria-pressed',fr());$('l-en').setAttribute('aria-pressed',!fr());
+}
+const loc=()=>fr()?'fr-FR':'en-GB';
+
+/* ---------- data ---------- */
 const HOODS={Douala:['Bonamoussadi','Akwa','Bonapriso','Makepe','Deido','Logpom'],Yaoundé:['Bastos','Mvog-Mbi','Biyem-Assi','Emana','Ngousso'],Buea:['Molyko','Great Soppo','Bonduma']};
 const ALL_HOODS=Object.entries(HOODS).flatMap(([c,h])=>h.map(x=>x+', '+c));
 const COLORS=['#e8452c','#2a7de1','#1f9d55','#b0368a','#e08a00','#3d3d9e'];
-const STEPS=['Deposit paid','Packed','Rider on the way','Delivered'];
+const STEPS=()=>fr()?['Acompte payé','Emballé','Livreur en route','Livré']:['Deposit paid','Packed','Rider on the way','Delivered'];
 const RIDERS=[{n:'Junior',r:4.8,t:12},{n:'Ismaël',r:4.6,t:18},{n:'Aboubakar',r:4.9,t:25}];
 const RIVALS=['Kmer Kicks','Thrift by Sandra','Glow Naturals','Bami Phones','Nkwa Wigs','Ndolè Express','Tchop Fresh'];
 const day=d=>{const x=new Date(d);return x.getFullYear()+'-'+(x.getMonth()+1)+'-'+x.getDate()};
-const fmt=n=>Math.round(n).toLocaleString('fr-FR').replace(/\u202f|\u00a0/g,' ')+' FCFA';
+const num=n=>Math.round(n).toLocaleString('fr-FR').replace(/\u202f|\u00a0/g,' ');
+const fmt=n=>num(n)+' FCFA';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $=id=>document.getElementById(id);
+const plural=(n,en,f)=>n+' '+(fr()?f+(n>1?'s':''):en+(n===1?'':'s'));
 
 function seed(){
   const now=Date.now(),D=864e5;
   const streakDays=[1,2,3,4,5,6].map(i=>day(now-i*D));
-  return {mode:'seller',tab:'products',
+  return {mode:'seller',tab:'products',lang:(navigator.language||'').toLowerCase().startsWith('fr')?'fr':'en',
     shop:{name:'Mimi Styles',handle:'mimistyles',hood:'Bonamoussadi, Douala',verified:true,plan:'free',rating:4.7},
     products:[
       {id:1,name:'Ankara bucket hat',price:6500,stock:7,color:0},
@@ -361,16 +424,19 @@ function seed(){
       {id:102,pid:1,buyer:'Kevin',hood:'Akwa, Douala',pay:'Orange Money',step:0,at:now-36e5,rider:null},
       {id:100,pid:3,buyer:'Aïcha',hood:'Bonamoussadi, Douala',pay:'MTN MoMo',step:3,at:now-D,rider:'Junior',done:now-D}],
     weekSales:48500,saleDays:streakDays,
-    reviews:[{n:'Aïcha',s:5,t:'Waist chain arrived the same evening, exactly like the photo.'},{n:'Ulrich',s:4,t:'Good jacket, rider called before coming. Will buy again.'}],
+    reviews:[{n:'Aïcha',s:5,t:'Waist chain arrived the same evening, exactly like the photo.',f:'La chaîne est arrivée le soir même, exactement comme sur la photo.'},{n:'Ulrich',s:4,t:'Good jacket, rider called before coming. Will buy again.',f:'Bonne veste, le livreur a appelé avant de venir. Je vais racheter.'}],
     drop:{name:'Friday thrift drop',at:now+20*36e5,watchers:37},
     ref:{code:'MIMI500',count:2},sales:120000,nextId:5,nextOrder:103,card:{pid:1,style:'new'},photos:{}};
 }
-let S;
-function save(){try{const c={...S};localStorage.setItem('bayam.v1',JSON.stringify(c))}catch(e){}}
+function save(){try{localStorage.setItem('bayam.v1',JSON.stringify(S))}catch(e){}}
 function load(d){
-  if(d&&d.shop)return d;
-  try{const r=localStorage.getItem('bayam.v1');if(r){const p=JSON.parse(r);if(p&&p.shop)return p}}catch(e){}
-  return seed();
+  let s=null;
+  if(d&&d.shop)s=d;
+  else try{const r=localStorage.getItem('bayam.v1');if(r){const p=JSON.parse(r);if(p&&p.shop)s=p}}catch(e){}
+  s=s||seed();
+  if(!s.lang)s.lang=(navigator.language||'').toLowerCase().startsWith('fr')?'fr':'en';
+  if(!s.photos)s.photos={};
+  return s;
 }
 
 /* ---------- helpers ---------- */
@@ -390,9 +456,9 @@ function streak(){
 function link(){return 'bayam.cm/s/'+S.shop.handle}
 
 /* ---------- tabs ---------- */
-const TABS={seller:[['products','Products'],['cards','Card maker'],['orders','Orders'],['drops','Drops'],['leader','Leaderboard'],['grow','Grow']],buyer:[['store','Storefront']]};
+const TABS=()=>({seller:[['products',tr('Products','Produits')],['cards',tr('Card maker','Visuels')],['orders',tr('Orders','Commandes')],['drops','Drops'],['leader',tr('Leaderboard','Classement')],['grow',tr('Grow','Croissance')]],buyer:[['store',tr('Storefront','Boutique')]]});
 function renderTabs(){
-  const list=TABS[S.mode];
+  const list=TABS()[S.mode];
   if(!list.some(t=>t[0]===S.tab))S.tab=list[0][0];
   $('tabs').innerHTML=list.map(([k,l])=>`<button role="tab" data-t="${k}" aria-selected="${k===S.tab}">${l}${k==='orders'?` <span class="pill sun" style="margin-left:4px">${S.orders.filter(o=>o.step<3).length}</span>`:''}</button>`).join('');
   document.querySelectorAll('section.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+S.tab));
@@ -401,30 +467,34 @@ function renderTabs(){
 
 /* ---------- header ---------- */
 function renderHeader(){
-  $('h-sales').textContent=Math.round(S.weekSales).toLocaleString('fr-FR').replace(/\u202f|\u00a0/g,' ');
+  $('h-sales').textContent=num(S.weekSales);
   $('h-orders').textContent=S.orders.filter(o=>o.step<3).length;
   $('h-streak').textContent=streak();
   $('shop-link').textContent=link();
+  $('copy-link').textContent=tr('Copy','Copier');$('ref-copy').textContent=tr('Copy','Copier');
 }
 
 /* ---------- products ---------- */
 function renderProducts(){
-  const lim=S.shop.plan==='free'?10:Infinity;
-  $('limit-note').textContent=S.shop.plan==='free'?`${S.products.length} of 10 products on the free plan`:'Pro plan: unlimited products';
+  $('limit-note').textContent=S.shop.plan==='free'?tr(`${S.products.length} of 10 products on the free plan`,`${S.products.length} produits sur 10 avec la formule gratuite`):tr('Pro plan: unlimited products','Formule Pro : produits illimités');
   $('prod-list').innerHTML=S.products.map(p=>`<div class="card prod">${thumb(p)}
     <div><strong>${esc(p.name)}</strong><div class="price">${fmt(p.price)}</div>
-    <span class="small ${p.stock<3?'':'muted'}" style="${p.stock<3?'color:var(--coral);font-weight:600':''}">${p.stock?p.stock+' in stock':'Sold out'}</span></div>
-    <div class="acts"><button class="sun" data-card="${p.id}">Make card</button><button class="ghost" data-del="${p.id}" aria-label="Remove ${esc(p.name)}">Remove</button></div></div>`).join('')||'<div class="empty">No products yet</div>';
+    <span class="small ${p.stock<3?'':'muted'}" style="${p.stock<3?'color:var(--coral);font-weight:600':''}">${p.stock?tr(p.stock+' in stock',p.stock+' en stock'):tr('Sold out','Épuisé')}</span></div>
+    <div class="acts"><button class="sun" data-card="${p.id}">${tr('Make card','Créer le visuel')}</button><button class="ghost" data-del="${p.id}" aria-label="${tr('Remove','Retirer')} ${esc(p.name)}">${tr('Remove','Retirer')}</button></div></div>`).join('')||`<div class="empty">${tr('No products yet','Aucun produit pour le moment')}</div>`;
 }
 
 /* ---------- card maker ---------- */
-const STYLE_TAG={new:'New in',drop:'Drop tonight',last:'Last pieces',promo:'Promo'};
+const STYLE_TAG=()=>fr()?{new:'Nouveauté',drop:'Drop ce soir',last:'Dernières pièces',promo:'Promo'}:{new:'New in',drop:'Drop tonight',last:'Last pieces',promo:'Promo'};
 function caption(p,st){
-  const base={new:`New in at ${S.shop.name}: ${p.name}, ${fmt(p.price)}.`,
+  const city=S.shop.hood.split(', ')[1]||tr('town','la ville');
+  if(fr())return `${{new:`Nouveauté chez ${S.shop.name} : ${p.name}, ${fmt(p.price)}.`,
+    drop:`Drop ce soir chez ${S.shop.name} : ${p.name}. Active ton rappel.`,
+    last:`Plus que ${p.stock} : ${p.name}, ${fmt(p.price)}. Le premier qui paie l’acompte l’emporte.`,
+    promo:`Promo de la semaine : ${p.name} à ${fmt(p.price*.85)} au lieu de ${fmt(p.price)}.`}[st]}\nLivraison à moto partout à ${city}. Petit acompte par MoMo ou Orange Money.\nCommande ici : ${link()}`;
+  return `${{new:`New in at ${S.shop.name}: ${p.name}, ${fmt(p.price)}.`,
     drop:`Dropping tonight at ${S.shop.name}: ${p.name}. Set your reminder.`,
     last:`Only ${p.stock} left: ${p.name}, ${fmt(p.price)}. First to pay the deposit gets it.`,
-    promo:`Promo this week: ${p.name} at ${fmt(p.price*.85)} instead of ${fmt(p.price)}.`}[st];
-  return `${base}\nDelivery by moto across ${S.shop.hood.split(', ')[1]||'town'}. Pay a small deposit by MoMo or Orange Money.\nOrder here: ${link()}`;
+    promo:`Promo this week: ${p.name} at ${fmt(p.price*.85)} instead of ${fmt(p.price)}.`}[st]}\nDelivery by moto across ${city}. Pay a small deposit by MoMo or Orange Money.\nOrder here: ${link()}`;
 }
 function renderCard(){
   const sel=$('c-prod');
@@ -432,29 +502,33 @@ function renderCard(){
   if(!prod(S.card.pid)&&S.products[0])S.card.pid=S.products[0].id;
   sel.value=S.card.pid;$('c-style').value=S.card.style;
   const p=prod(S.card.pid);
-  if(!p){$('status-card').innerHTML='<div class="txt">Add a product first</div>';return}
+  if(!p){$('status-card').innerHTML=`<div class="txt">${tr('Add a product first','Ajoute d’abord un produit')}</div>`;return}
   const ph=S.photos[p.id];const price=S.card.style==='promo'?p.price*.85:p.price;
   $('status-card').style.background=COLORS[p.color%COLORS.length];
   $('status-card').innerHTML=`${ph?`<div class="img" style="background-image:url(${ph})"></div>`:''}<div class="shade"></div>
-   <div class="txt"><span class="tag">${STYLE_TAG[S.card.style]}</span><h4>${esc(p.name)}</h4>
+   <div class="txt"><span class="tag">${STYLE_TAG()[S.card.style]}</span><h4>${esc(p.name)}</h4>
    <div class="p">${fmt(price)}${S.card.style==='promo'?` <s style="font-size:16px;opacity:.75">${fmt(p.price)}</s>`:''}</div>
-   <div class="foot">${esc(S.shop.name)}${S.shop.verified?' · Verified seller':''}<br>${esc(link())}</div></div>`;
+   <div class="foot">${esc(S.shop.name)}${S.shop.verified?' · '+tr('Verified seller','Vendeur vérifié'):''}<br>${esc(link())}</div></div>`;
   const cap=caption(p,S.card.style);
   $('c-caption').value=cap;
   $('c-wa').href='https://wa.me/?text='+encodeURIComponent(cap);
+  $('c-msg').textContent='';
 }
 
 /* ---------- orders ---------- */
 function renderOrders(){
+  const st=STEPS();
   const list=[...S.orders].sort((a,b)=>(a.step===3)-(b.step===3)||b.at-a.at);
   $('order-list').innerHTML=list.map(o=>{
-    const p=prod(o.pid)||{name:'Removed product',price:0};
+    const p=prod(o.pid)||{name:tr('Removed product','Produit retiré'),price:0};
     const dep=p.price*.2;
-    const next=o.step===0?'<button data-adv="'+o.id+'">Mark packed</button>':o.step===1?'<button class="sun" data-rider="'+o.id+'">Book moto rider</button>':o.step===2?'<button data-adv="'+o.id+'">Mark delivered</button>':'<span class="pill ok">Delivered and paid</span>';
-    return `<div class="card order"><div class="top"><div><strong>#${o.id} · ${esc(p.name)}</strong><div class="small muted">${esc(o.buyer)} · ${esc(o.hood)}</div></div><span class="pill ${o.step===3?'ok':''}">${STEPS[o.step]}</span></div>
-      <div><div class="steps">${STEPS.map((_,i)=>`<div class="${i<=o.step?'done':''}"></div>`).join('')}</div><div class="steps-l">${STEPS.map(s=>`<span>${s}</span>`).join('')}</div></div>
-      <div class="money">Deposit ${fmt(dep)} via ${esc(o.pay)} · balance ${fmt(p.price-dep)} ${o.step===3?'collected':'on delivery'}${o.rider?` · rider ${esc(o.rider)}`:''}</div>
-      <div class="row">${next}</div></div>`}).join('')||'<div class="empty">No orders yet. Share your card on Status.</div>';
+    const next=o.step===0?`<button data-adv="${o.id}">${tr('Mark packed','Marquer emballé')}</button>`:o.step===1?`<button class="sun" data-rider="${o.id}">${tr('Book moto rider','Réserver un moto-taxi')}</button>`:o.step===2?`<button data-adv="${o.id}">${tr('Mark delivered','Marquer livré')}</button>`:`<span class="pill ok">${tr('Delivered and paid','Livré et payé')}</span>`;
+    const money=fr()?`Acompte ${fmt(dep)} par ${esc(o.pay)} · reste ${fmt(p.price-dep)} ${o.step===3?'encaissé':'à la livraison'}${o.rider?` · livreur ${esc(o.rider)}`:''}`
+      :`Deposit ${fmt(dep)} via ${esc(o.pay)} · balance ${fmt(p.price-dep)} ${o.step===3?'collected':'on delivery'}${o.rider?` · rider ${esc(o.rider)}`:''}`;
+    return `<div class="card order"><div class="top"><div><strong>#${o.id} · ${esc(p.name)}</strong><div class="small muted">${esc(o.buyer)} · ${esc(o.hood)}</div></div><span class="pill ${o.step===3?'ok':''}">${st[o.step]}</span></div>
+      <div><div class="steps">${st.map((_,i)=>`<div class="${i<=o.step?'done':''}"></div>`).join('')}</div><div class="steps-l">${st.map(s=>`<span>${s}</span>`).join('')}</div></div>
+      <div class="money">${money}</div>
+      <div class="row">${next}</div></div>`}).join('')||`<div class="empty">${tr('No orders yet. Share your card on Status.','Pas encore de commande. Partage ton visuel sur ton Statut.')}</div>`;
 }
 function advance(id){
   const o=S.orders.find(x=>x.id===id);if(!o||o.step>=3)return;
@@ -465,10 +539,10 @@ function advance(id){
 let riderFor=null;
 function openRider(id){
   riderFor=id;const o=S.orders.find(x=>x.id===id);
-  $('r-sub').textContent=`Pickup ${S.shop.hood} → drop-off ${o.hood}`;
+  $('r-sub').textContent=tr(`Pickup ${S.shop.hood} → drop-off ${o.hood}`,`Retrait ${S.shop.hood} → livraison ${o.hood}`);
   const same=o.hood.split(', ')[1]===S.shop.hood.split(', ')[1];
   $('r-list').innerHTML=RIDERS.map((r,i)=>{const fare=same?(o.hood===S.shop.hood?500:1000+i*100):3000;
-    return `<div class="lb-row"><span class="n">${i+1}</span><div><strong>${r.n}</strong><div class="small muted">${r.r} rating · ${r.t} min away</div></div><button data-pick="${r.n}" data-fare="${fare}">${fmt(fare)}</button></div>`}).join('');
+    return `<div class="lb-row"><span class="n">${i+1}</span><div><strong>${r.n}</strong><div class="small muted">${tr(`${r.r} rating · ${r.t} min away`,`note ${String(r.r).replace('.',',')} · à ${r.t} min`)}</div></div><button data-pick="${r.n}" data-fare="${fare}">${fmt(fare)}</button></div>`}).join('');
   $('rdlg').showModal();
 }
 
@@ -476,12 +550,13 @@ function openRider(id){
 let clockT;
 function renderDrop(){
   const d=S.drop;clearInterval(clockT);
-  if(!d||d.at<Date.now()-36e5){$('d-title').textContent='No drop scheduled';$('d-sub').textContent='Set one up to build hype on Status.';$('d-clock').innerHTML='';$('d-watchers').textContent='';return}
+  if(!d||d.at<Date.now()-36e5){$('d-title').textContent=tr('No drop scheduled','Aucun drop programmé');$('d-sub').textContent=tr('Set one up to build hype on Status.','Programmes-en un pour créer le buzz sur ton Statut.');$('d-clock').innerHTML='';$('d-watchers').textContent='';renderStoreDrop();return}
   $('d-title').textContent=d.name;
-  $('d-sub').textContent='Starts '+new Date(d.at).toLocaleString('en-GB',{weekday:'long',hour:'2-digit',minute:'2-digit'});
-  $('d-watchers').textContent=`${d.watchers} buyers set a reminder`;
-  const tick=()=>{const ms=Math.max(0,d.at-Date.now());const u=[[Math.floor(ms/864e5),'days'],[Math.floor(ms/36e5)%24,'hours'],[Math.floor(ms/6e4)%60,'min'],[Math.floor(ms/1e3)%60,'sec']];
-    $('d-clock').innerHTML=ms?u.map(([v,l])=>`<div><b>${String(v).padStart(2,'0')}</b><span>${l}</span></div>`).join(''):'<div style="grid-column:1/-1"><b>Live now</b></div>';
+  $('d-sub').textContent=tr('Starts ','Commence ')+new Date(d.at).toLocaleString(loc(),{weekday:'long',hour:'2-digit',minute:'2-digit'});
+  $('d-watchers').textContent=tr(`${d.watchers} buyers set a reminder`,`${d.watchers} acheteurs ont activé un rappel`);
+  const units=fr()?['jours','heures','min','sec']:['days','hours','min','sec'];
+  const tick=()=>{const ms=Math.max(0,d.at-Date.now());const u=[Math.floor(ms/864e5),Math.floor(ms/36e5)%24,Math.floor(ms/6e4)%60,Math.floor(ms/1e3)%60];
+    $('d-clock').innerHTML=ms?u.map((v,i)=>`<div><b>${String(v).padStart(2,'0')}</b><span>${units[i]}</span></div>`).join(''):`<div style="grid-column:1/-1"><b>${tr('Live now','En direct')}</b></div>`;
     renderStoreDrop()};
   tick();clockT=setInterval(tick,1000);
 }
@@ -496,11 +571,12 @@ function renderLeader(){
   const rows=RIVALS.slice(0,5).map(n=>({n,v:Math.round((20000+rnd()*90000)/500)*500}));
   if(S.lbHood===S.shop.hood)rows.push({n:S.shop.name,v:S.weekSales,me:1});
   rows.sort((a,b)=>b.v-a.v);const max=rows[0].v||1;
-  $('lb').innerHTML=rows.map((r,i)=>`<div class="lb-row ${r.me?'me':''}"><span class="n">${i+1}</span><div><strong>${esc(r.n)}</strong>${r.me?' <span class="pill">You</span>':''}<div class="bar"><i style="width:${r.v/max*100}%"></i></div></div><span class="v">${fmt(r.v)}</span></div>`).join('');
+  $('lb').innerHTML=rows.map((r,i)=>`<div class="lb-row ${r.me?'me':''}"><span class="n">${i+1}</span><div><strong>${esc(r.n)}</strong>${r.me?` <span class="pill">${tr('You','Toi')}</span>`:''}<div class="bar"><i style="width:${r.v/max*100}%"></i></div></div><span class="v">${fmt(r.v)}</span></div>`).join('');
   const st=streak();const set=new Set(S.saleDays);
   $('streak-dots').innerHTML=[6,5,4,3,2,1,0].map(i=>{const d=new Date(Date.now()-i*864e5);const on=set.has(day(d));
-    return `<div style="text-align:center"><div style="width:38px;height:38px;border-radius:50%;background:${on?'var(--coral)':'var(--line)'};color:${on?'#fff':'var(--mute)'};display:grid;place-items:center;font-weight:700">${d.toLocaleDateString('en-GB',{weekday:'narrow'})}</div></div>`}).join('');
-  $('badges').innerHTML=`<span class="pill ${st>=7?'ok':''}">${st>=7?'Hot seller badge earned':`${7-st} more day${7-st===1?'':'s'} to Hot seller`}</span>${S.shop.verified?'<span class="pill ok">Verified seller</span>':''}`;
+    return `<div style="text-align:center"><div style="width:38px;height:38px;border-radius:50%;background:${on?'var(--coral)':'var(--line)'};color:${on?'#fff':'var(--mute)'};display:grid;place-items:center;font-weight:700">${d.toLocaleDateString(loc(),{weekday:'narrow'})}</div></div>`}).join('');
+  const left=7-st;
+  $('badges').innerHTML=`<span class="pill ${st>=7?'ok':''}">${st>=7?tr('Hot seller badge earned','Badge Top vendeur obtenu'):fr()?`Encore ${plural(left,'day','jour')} pour devenir Top vendeur`:`${plural(left,'day','jour')} more to Hot seller`}</span>${S.shop.verified?`<span class="pill ok">${tr('Verified seller','Vendeur vérifié')}</span>`:''}`;
 }
 
 /* ---------- grow ---------- */
@@ -508,32 +584,34 @@ function renderGrow(){
   $('ref-code').textContent=S.ref.code;
   const c=S.ref.count%3;const full=Math.floor(S.ref.count/3);
   $('ref-fill').style.width=(c/3*100)+'%';
-  $('ref-text').textContent=`Sample buyer Aïcha has referred ${S.ref.count} friend${S.ref.count===1?'':'s'}. ${3-c} more to unlock 10% off.${full?` Discounts unlocked so far: ${full}.`:''}`;
+  $('ref-text').textContent=fr()
+    ?`Aïcha, acheteuse d’exemple, a parrainé ${plural(S.ref.count,'friend','ami')}. Encore ${3-c} pour débloquer 10 % de réduction.${full?` Réductions débloquées : ${full}.`:''}`
+    :`Sample buyer Aïcha has referred ${plural(S.ref.count,'friend','ami')}. ${3-c} more to unlock 10% off.${full?` Discounts unlocked so far: ${full}.`:''}`;
   const s=Math.max(0,+$('g-sales').value||0);
   const free=s*.03,pro=2500;
-  $('plans').innerHTML=[['Free','free',free],['Pro','pro',pro]].map(([n,k,c])=>`<div class="plan ${c===Math.min(free,pro)?'best':''}"><span class="small muted">${n}</span><b>${fmt(c)}</b><span class="small">per month</span>
-    <div style="margin-top:8px">${S.shop.plan===k?'<span class="pill ok">Current plan</span>':`<button class="ghost" data-plan="${k}" style="min-height:38px">Switch</button>`}</div></div>`).join('');
+  $('plans').innerHTML=[[tr('Free','Gratuit'),'free',free],['Pro','pro',pro]].map(([n,k,c])=>`<div class="plan ${c===Math.min(free,pro)?'best':''}"><span class="small muted">${n}</span><b>${fmt(c)}</b><span class="small">${tr('per month','par mois')}</span>
+    <div style="margin-top:8px">${S.shop.plan===k?`<span class="pill ok">${tr('Current plan','Formule actuelle')}</span>`:`<button class="ghost" data-plan="${k}" style="min-height:38px">${tr('Switch','Changer')}</button>`}</div></div>`).join('');
 }
 
 /* ---------- storefront ---------- */
 function renderStoreDrop(){
-  const d=S.drop;if(!$('s-drop'))return;
+  const d=S.drop;
   if(!d||d.at<Date.now()-36e5){$('s-drop').innerHTML='';return}
   const ms=d.at-Date.now();
-  const t=ms>0?`${Math.floor(ms/36e5)}h ${Math.floor(ms/6e4)%60}m`:'Live now';
-  $('s-drop').innerHTML=`<div class="drop-strip"><span><b>${esc(d.name)}</b> · ${t}</span><button class="sun" id="s-remind" style="min-height:38px">${S.reminded?'Reminder set':'Remind me'}</button></div>`;
+  const t=ms>0?`${Math.floor(ms/36e5)} h ${Math.floor(ms/6e4)%60} min`:tr('Live now','En direct');
+  $('s-drop').innerHTML=`<div class="drop-strip"><span><b>${esc(d.name)}</b> · ${t}</span><button class="sun" id="s-remind" style="min-height:38px">${S.reminded?tr('Reminder set','Rappel activé'):tr('Remind me','Me rappeler')}</button></div>`;
 }
 function renderStore(){
   $('s-av').textContent=S.shop.name[0];
   $('s-name').textContent=S.shop.name;
   $('s-ver').hidden=!S.shop.verified;
   const avg=S.reviews.reduce((a,r)=>a+r.s,0)/(S.reviews.length||1);
-  $('s-rate').textContent=`★ ${avg.toFixed(1)} (${S.reviews.length})`;
+  $('s-rate').textContent=`★ ${fr()?avg.toFixed(1).replace('.',','):avg.toFixed(1)} (${S.reviews.length})`;
   $('s-hood').textContent=S.shop.hood;
-  $('s-hot').innerHTML=streak()>=7?'<span class="pill sun">Hot seller</span>':'';
-  $('s-list').innerHTML=S.products.map(p=>`<div class="card prod">${thumb(p)}<div><strong>${esc(p.name)}</strong><div class="price">${fmt(p.price)}</div><span class="small muted">${p.stock?'Deposit '+fmt(p.price*.2):'Sold out'}</span></div>
-    <button ${p.stock?'':'disabled style="opacity:.5"'} data-buy="${p.id}">Order</button></div>`).join('');
-  $('s-reviews').innerHTML=S.reviews.map(r=>`<div class="review"><span class="stars">${'★'.repeat(r.s)}</span> <strong>${esc(r.n)}</strong><div class="small">${esc(r.t)}</div></div>`).join('')+'<p class="small muted">Sample reviews. Only buyers with a delivered order can review.</p>';
+  $('s-hot').innerHTML=streak()>=7?`<span class="pill sun">${tr('Hot seller','Top vendeur')}</span>`:'';
+  $('s-list').innerHTML=S.products.map(p=>`<div class="card prod">${thumb(p)}<div><strong>${esc(p.name)}</strong><div class="price">${fmt(p.price)}</div><span class="small muted">${p.stock?tr('Deposit ','Acompte ')+fmt(p.price*.2):tr('Sold out','Épuisé')}</span></div>
+    <button ${p.stock?'':'disabled style="opacity:.5"'} data-buy="${p.id}">${tr('Order','Commander')}</button></div>`).join('');
+  $('s-reviews').innerHTML=S.reviews.map(r=>`<div class="review"><span class="stars">${'★'.repeat(r.s)}</span> <strong>${esc(r.n)}</strong><div class="small">${esc(fr()&&r.f?r.f:r.t)}</div></div>`).join('')+`<p class="small muted">${tr('Sample reviews. Only buyers with a delivered order can review.','Avis d’exemple. Seuls les acheteurs livrés peuvent laisser un avis.')}</p>`;
   renderStoreDrop();
 }
 let buyFor=null;
@@ -541,30 +619,35 @@ function orderSummary(){
   const p=prod(buyFor);if(!p)return;
   const ref=$('o-ref').value.trim().toUpperCase();const off=ref&&ref===S.ref.code?500:0;
   const dep=p.price*.2;
-  $('o-sum').innerHTML=`<div><span>${esc(p.name)}</span><span>${fmt(p.price)}</span></div>${off?`<div><span>Referral discount</span><span>−${fmt(off)}</span></div>`:''}
-   <div><strong>Deposit now (20%)</strong><strong>${fmt(dep)}</strong></div><div class="muted"><span>Pay rider on delivery</span><span>${fmt(p.price-dep-off)}</span></div>`;
+  $('o-sum').innerHTML=`<div><span>${esc(p.name)}</span><span>${fmt(p.price)}</span></div>${off?`<div><span>${tr('Referral discount','Réduction parrainage')}</span><span>−${fmt(off)}</span></div>`:''}
+   <div><strong>${tr('Deposit now (20%)','Acompte maintenant (20 %)')}</strong><strong>${fmt(dep)}</strong></div><div class="muted"><span>${tr('Pay rider on delivery','À payer au livreur')}</span><span>${fmt(p.price-dep-off)}</span></div>`;
 }
 function openBuy(id){
   buyFor=id;const p=prod(id);
-  $('o-title').textContent='Order '+p.name;
+  $('o-title').textContent=tr('Order ','Commander : ')+p.name;
   $('o-hood').innerHTML=ALL_HOODS.map(h=>`<option>${esc(h)}</option>`).join('');
-  $('o-step2').hidden=true;$('o-go').textContent='Pay deposit';$('o-go').dataset.stage='1';
+  $('o-step2').hidden=true;$('o-go').textContent=tr('Pay deposit','Payer l’acompte');$('o-go').dataset.stage='1';
   orderSummary();$('dlg').showModal();
 }
 
 /* ---------- all ---------- */
-function all(){renderTabs();renderHeader();renderProducts();renderCard();renderOrders();renderLeader();renderGrow();renderStore();save()}
+function all(){applyStatic();renderTabs();renderHeader();renderProducts();renderCard();renderOrders();renderLeader();renderGrow();renderStore();save()}
 
 function start(d){
+  captureStatic();
   S=load(d);
   all();renderDrop();
   window.claude?.hot?.snapshot?.(()=>{const c={...S};c.photos={};return c});
 
+  const setLang=l=>{S.lang=l;all();renderDrop()};
+  $('l-fr').onclick=()=>setLang('fr');
+  $('l-en').onclick=()=>setLang('en');
   $('m-seller').onclick=()=>{S.mode='seller';all()};
   $('m-buyer').onclick=()=>{S.mode='buyer';all()};
   $('tabs').onclick=e=>{const b=e.target.closest('[data-t]');if(b){S.tab=b.dataset.t;all()}};
-  $('copy-link').onclick=e=>navigator.clipboard?.writeText('https://'+link()).then(()=>e.target.textContent='Copied',()=>e.target.textContent='Select to copy');
-  $('ref-copy').onclick=e=>navigator.clipboard?.writeText(S.ref.code).then(()=>e.target.textContent='Copied',()=>{});
+  const copied=el=>()=>el.textContent=tr('Copied','Copié');
+  $('copy-link').onclick=e=>navigator.clipboard?.writeText('https://'+link()).then(copied(e.target),()=>e.target.textContent=tr('Select to copy','Sélectionne pour copier'));
+  $('ref-copy').onclick=e=>navigator.clipboard?.writeText(S.ref.code).then(copied(e.target),()=>{});
 
   document.body.addEventListener('click',e=>{
     const t=e.target.closest('button');if(!t)return;
@@ -575,12 +658,12 @@ function start(d){
     if(t.dataset.pick){const o=S.orders.find(x=>x.id===riderFor);if(o){o.rider=t.dataset.pick;o.step=2;o.fare=+t.dataset.fare}$('rdlg').close();all()}
     if(t.dataset.plan){S.shop.plan=t.dataset.plan;all()}
     if(t.dataset.buy)openBuy(+t.dataset.buy);
-    if(t.id==='s-remind'){if(!S.reminded&&S.drop){S.drop.watchers++;S.reminded=true}renderStoreDrop();renderDrop();save()}
+    if(t.id==='s-remind'){if(!S.reminded&&S.drop){S.drop.watchers++;S.reminded=true}renderDrop();save()}
   });
 
   $('add-form').onsubmit=e=>{
     e.preventDefault();
-    if(S.shop.plan==='free'&&S.products.length>=10){$('limit-note').textContent='Free plan holds 10 products. Switch to Pro under Grow.';return}
+    if(S.shop.plan==='free'&&S.products.length>=10){$('limit-note').textContent=tr('Free plan holds 10 products. Switch to Pro under Grow.','La formule gratuite est limitée à 10 produits. Passe à Pro dans Croissance.');return}
     const p={id:S.nextId++,name:$('p-name').value.trim(),price:+$('p-price').value,stock:+$('p-stock').value||0,color:S.nextId%COLORS.length};
     const f=$('p-photo').files[0];
     const done=()=>{S.products.unshift(p);e.target.reset();$('p-stock').value=5;all()};
@@ -588,11 +671,11 @@ function start(d){
   };
   $('c-prod').onchange=e=>{S.card.pid=+e.target.value;renderCard();save()};
   $('c-style').onchange=e=>{S.card.style=e.target.value;renderCard();save()};
-  $('c-copy').onclick=()=>navigator.clipboard?.writeText($('c-caption').value).then(()=>$('c-msg').textContent='Caption copied. Paste it under your Status.',()=>$('c-msg').textContent='Select the caption and copy it.');
+  $('c-copy').onclick=()=>navigator.clipboard?.writeText($('c-caption').value).then(()=>$('c-msg').textContent=tr('Caption copied. Paste it under your Status.','Légende copiée. Colle-la sous ton Statut.'),()=>$('c-msg').textContent=tr('Select the caption and copy it.','Sélectionne la légende et copie-la.'));
   $('c-caption').oninput=e=>{$('c-wa').href='https://wa.me/?text='+encodeURIComponent(e.target.value)};
 
-  $('drop-form').onsubmit=e=>{e.preventDefault();S.drop={name:$('d-name').value.trim(),at:Date.now()+(+$('d-hours').value)*36e5,watchers:0};S.reminded=false;e.target.reset();renderDrop();all()};
-  $('d-cancel').onclick=()=>{S.drop=null;renderDrop();all()};
+  $('drop-form').onsubmit=e=>{e.preventDefault();S.drop={name:$('d-name').value.trim(),at:Date.now()+(+$('d-hours').value)*36e5,watchers:0};S.reminded=false;e.target.reset();all();renderDrop()};
+  $('d-cancel').onclick=()=>{S.drop=null;all();renderDrop()};
 
   $('lb-hood').onchange=e=>{S.lbHood=e.target.value;renderLeader();save()};
   $('g-sales').oninput=renderGrow;
@@ -603,16 +686,15 @@ function start(d){
   $('order-form').onsubmit=e=>{
     e.preventDefault();
     const pay=$('o-om').checked?'Orange Money':'MTN MoMo';
+    const p=prod(buyFor);
     if($('o-go').dataset.stage==='1'){
-      const p=prod(buyFor);
-      $('o-ussd').textContent=`${pay}: approve ${fmt(p.price*.2)} to ${S.shop.name}`;
-      $('o-step2').hidden=false;$('o-go').textContent='I approved it';$('o-go').dataset.stage='2';return;
+      $('o-ussd').textContent=tr(`${pay}: approve ${fmt(p.price*.2)} to ${S.shop.name}`,`${pay} : valider ${fmt(p.price*.2)} pour ${S.shop.name}`);
+      $('o-step2').hidden=false;$('o-go').textContent=tr('I approved it','J’ai validé');$('o-go').dataset.stage='2';return;
     }
-    const p=prod(buyFor);if(p.stock>0)p.stock--;
+    if(p.stock>0)p.stock--;
     if($('o-ref').value.trim().toUpperCase()===S.ref.code)S.ref.count++;
-    S.orders.push({id:S.nextOrder++,pid:buyFor,buyer:$('o-name').value.trim()||'Buyer',hood:$('o-hood').value,pay,step:0,at:Date.now(),rider:null});
+    S.orders.push({id:S.nextOrder++,pid:buyFor,buyer:$('o-name').value.trim()||tr('Buyer','Acheteur'),hood:$('o-hood').value,pay,step:0,at:Date.now(),rider:null});
     e.target.reset();$('dlg').close();all();
-    $('s-list').insertAdjacentHTML('beforebegin','');
   };
 }
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??null);
