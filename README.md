@@ -1,33 +1,44 @@
 # Bayam shop kit
 
-A WhatsApp shop kit for young sellers in Cameroon. This is a clickable prototype.
+A WhatsApp shop kit for young sellers in Cameroon, in French and English.
 
-## What's in it
+This repo holds two things:
 
-**Seller view**
-- **Products:** add items with a price, stock count and an optional photo. The free plan holds up to 10 products.
-- **Card maker:** makes a 9:16 card for WhatsApp Status or TikTok in four styles (New in, Drop tonight, Last pieces, Promo price), with a caption you can edit and an "Open in WhatsApp" link.
-- **Orders:** each order moves through Deposit paid → Packed → Rider on the way → Delivered. "Book moto rider" picks a rider and shows a fare for the area.
-- **Drops:** a live countdown for a timed launch and a count of buyers who set a reminder.
-- **Leaderboard:** weekly rankings by neighbourhood, a 7-day sales streak and the "Hot seller" badge.
-- **Grow:** buyer referrals (the friend gets 500 FCFA off, and the buyer who shared gets 10% off after 3 friends order) and a calculator that compares the Free and Pro plans.
+| Folder | What it is |
+| --- | --- |
+| `app/` | **The real app.** Sellers sign up, add products, make product cards, take orders. Buyers order from a shop link and track their order. Runs on Supabase. |
+| `index.html` (root) | The clickable prototype with sample data, for demos and seller interviews. No backend. |
+| `supabase/migrations/` | The database: tables, security rules and server functions, in the order they were applied. |
 
-**Buyer view**
-- A storefront with the verified-seller badge, reviews and a drop countdown.
-- Ordering takes a 20% deposit by MTN MoMo or Orange Money, and the rest is paid to the rider on delivery.
+## The real app
 
-## Status
+**Sellers** (`/`)
+- Sign in with an email code (no password), then create a shop: name, link, WhatsApp number, city, neighbourhood.
+- **Products:** add with photo (resized on the phone before upload), price and stock. Free plan: 10 products.
+- **Cards:** draws a 1080 × 1920 card for Status or TikTok in four styles. "Download" saves a PNG. On phones that support it, "Share" sends the card straight to WhatsApp.
+- **Orders:** Waiting for deposit → Deposit received → Packed → Rider booked → Delivered, or Cancelled (stock goes back). One tap to message the buyer on WhatsApp with their tracking link.
+- **Drops**, **neighbourhood leaderboard**, **sales streak** with the Hot seller badge at 7 days, **referral codes**, plan calculator and settings.
 
-- The app works in French and English (FR/EN switch in the header). It starts in French on French-language phones.
-- The whole app is one file, `index.html`, with no build step. Open it in a browser to run it.
-- All payments and rider bookings are simulated.
-- Data is saved only in the browser that opens the page (localStorage).
-- The prices are proposals to test: 3% per delivered sale on Free, or 2,500 FCFA a month on Pro.
+**Buyers** (no account needed)
+- Shop page: `/?s=<shop-link>`. Shows products, rating, reviews, the next drop with "Remind me".
+- Ordering gives a tracking code and tells the buyer to send the 20% deposit to the seller's MoMo or Orange Money number. Bayam never holds the money (see the payments plan).
+- Tracking page: `/?t=<code>` plus the buyer's phone number. After delivery, it shows their referral code and lets them review.
 
-## Next steps for a real version
+**Rules enforced in the database, not the browser:** prices, deposits and discounts are worked out on the server; order steps can only move forward; only the shop owner sees their orders; sellers can't make themselves verified or Pro; 10-product free limit; one review per delivered order; phone numbers match with or without +237.
 
-- Connect MTN MoMo and Orange Money payments.
-- Add a backend and database, for example Supabase.
-- Use a WhatsApp Business API number for order messages.
-- Recruit moto riders and set up a way to pay them.
+## Setup still needed (about 15 minutes, in the Supabase dashboard)
 
+Project: **BayamShop** (`tkgeuzmchtypmmpbyjkx`, region eu-west-3 Paris).
+
+1. **Host the `app/` folder.** It is plain HTML, CSS and JS with no build step. Because this repo is private, use Cloudflare Pages or Netlify (free), connect this repo and set the publish folder to `app`.
+2. **Auth → URL Configuration:** set the Site URL to your hosted address, and add it to Redirect URLs. The email sign-in links won't work until this is done.
+3. **Auth → Email Templates → Magic Link:** add `{{ .Token }}` to the message so sellers get a 6-digit code as well as a link. Typing the code is easier on phones where email opens in another app.
+4. **Auth → SMTP:** Supabase's built-in email only sends a few messages an hour. Before real sellers sign up, connect your own email sender (for example Resend or Brevo).
+5. **Verified badge and Pro plan:** set `verified` or `plan = 'pro'` on a shop in the Table Editor. Sellers can't change these themselves.
+
+## Before launch
+
+- Get the French reviewed by a native speaker (terms like "Top vendeur", "moto-taxi").
+- Add rate limiting on ordering (a busy or abusive visitor could place many fake orders and tie up stock), for example with Cloudflare in front of the app or an edge function.
+- Phone sign-in by SMS instead of email needs an SMS provider (paid).
+- Automatic MoMo and Orange Money confirmation: see the payments plan doc. Needs a licensed provider.

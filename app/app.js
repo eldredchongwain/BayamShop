@@ -1,0 +1,529 @@
+{
+/* Bayam web app: seller dashboard (?), public shop (?s=handle), order tracking (?t=CODE). */
+const cfg = window.BAYAM_CONFIG;
+const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey);
+const $ = id => document.getElementById(id);
+const root = $('root');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = n => Math.round(n || 0).toLocaleString('fr-FR').replace(/\u202f|\u00a0/g, ' ');
+const fmt = n => num(n) + ' FCFA';
+const COLORS = ['#e8452c','#2a7de1','#1f9d55','#b0368a','#e08a00','#3d3d9e'];
+const CITIES = ['Douala','Yaoundé','Buea','Bamenda','Bafoussam','Limbe','Garoua','Kribi','Other'];
+const STATUS = ['deposit_pending','deposit_paid','packed','rider_booked','delivered'];
+const PAY = {mtn_momo:'MTN MoMo', orange_money:'Orange Money'};
+
+/* ---------- language ---------- */
+let lang = 'fr';
+try { lang = localStorage.getItem('bayam.lang') || ((navigator.language || '').toLowerCase().startsWith('en') ? 'en' : 'fr'); } catch (e) {}
+const t = (k, v = {}) => {
+  const e = window.BAYAM_I18N[k];
+  let s = e ? (lang === 'fr' ? e[1] : e[0]) : k;
+  return s.replace(/\{(\w+)\}/g, (_, n) => v[n] ?? '');
+};
+const loc = () => lang === 'fr' ? 'fr-FR' : 'en-GB';
+function setLang(l) {
+  lang = l; try { localStorage.setItem('bayam.lang', l); } catch (e) {}
+  document.documentElement.lang = l;
+  $('l-fr').setAttribute('aria-pressed', l === 'fr'); $('l-en').setAttribute('aria-pressed', l === 'en');
+  $('sign-out').textContent = t('signOut');
+  route();
+}
+$('l-fr').onclick = () => setLang('fr');
+$('l-en').onclick = () => setLang('en');
+
+function errText(e) {
+  const m = (e && (e.message || e.error_description || e.code)) || String(e);
+  for (const k of ['free_plan_limit','sold_out','product_unavailable','bad_phone','order_not_found','not_delivered','bad_transition'])
+    if (m.includes(k)) return t('e_' + k);
+  if (e && e.code === '23505') return t('e_taken');
+  if (/rate limit/i.test(m)) return t('e_rate');
+  return t('e_generic') + ' (' + m + ')';
+}
+const photoUrl = p => p ? sb.storage.from('product-photos').getPublicUrl(p).data.publicUrl : '';
+const shopLink = h => location.origin + location.pathname + '?s=' + encodeURIComponent(h);
+const trackLink = c => location.origin + location.pathname + '?t=' + encodeURIComponent(c);
+const waNumber = p => { const d = String(p || '').replace(/\D/g, ''); return d.length === 9 ? '237' + d : d; };
+const waLink = (phone, text) => 'https://wa.me/' + waNumber(phone) + '?text=' + encodeURIComponent(text);
+function thumb(p) {
+  const u = photoUrl(p.photo_path);
+  const c = COLORS[[...p.id].reduce((a, ch) => a + ch.charCodeAt(0), 0) % COLORS.length];
+  const ini = u ? '' : esc(p.name.split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase());
+  return `<div class="thumb" style="${u ? `background-image:url('${esc(u)}')` : `background:${c}`}" role="img" aria-label="${esc(p.name)}">${ini}</div>`;
+}
+async function copy(text, btn) {
+  try { await navigator.clipboard.writeText(text); btn.textContent = t('copied'); } catch (e) { btn.textContent = t('copyFail'); }
+}
+
+/* ---------- routing ---------- */
+let session = null, me = null, pollT = null;
+async function route() {
+  clearInterval(pollT);
+  const q = new URLSearchParams(location.search);
+  $('sign-out').hidden = true;
+  if (q.get('s')) return renderShop(q.get('s'));
+  if (q.has('t')) return renderTrack(q.get('t'));
+  const { data } = await sb.auth.getSession();
+  session = data.session;
+  if (!session) return renderLanding();
+  $('sign-out').hidden = false; $('sign-out').textContent = t('signOut');
+  const { data: shop, error } = await sb.from('shops').select('*').eq('owner_id', session.user.id).maybeSingle();
+  if (error) { root.innerHTML = `<p class="wrap err" style="padding:30px 18px">${esc(errText(error))}</p>`; return; }
+  if (!shop) return renderSignup();
+  me = { shop, tab: me?.tab || 'products', products: [], orders: [], drops: [], stats: null, card: me?.card || { pid: null, style: 'new' } };
+  return renderDashboard();
+}
+$('sign-out').onclick = async () => { await sb.auth.signOut(); me = null; route(); };
+let lastUid;
+sb.auth.onAuthStateChange((ev, ses) => {
+  const uid = ses?.user?.id || null;
+  if (uid === lastUid) return; const first = lastUid === undefined; lastUid = uid;
+  if (!first && !new URLSearchParams(location.search).get('s')) route();
+});
+
+/* ---------- landing + sign in ---------- */
+function renderLanding() {
+  root.innerHTML = `<section class="hero"><div class="wrap grid2" style="align-items:center">
+    <div><h1>${t('heroTitle')}</h1><p>${t('heroText')}</p>
+      <ul class="small" style="opacity:.95;padding-left:18px">${['f1','f2','f3','f4'].map(k => `<li>${t(k)}</li>`).join('')}</ul></div>
+    <form class="card" id="signin">
+      <h3>${t('signInTitle')}</h3><p class="small muted">${t('signInText')}</p>
+      <label for="si-email">${t('email')}</label><input id="si-email" type="email" required autocomplete="email" placeholder="toi@exemple.com">
+      <div id="si-code-box" hidden><label for="si-code">${t('code')}</label><input id="si-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></div>
+      <p class="err" id="si-err"></p>
+      <button type="submit" id="si-go">${t('sendCode')}</button>
+      <p class="small muted" id="si-note"></p>
+    </form></div></section>`;
+  let sent = false;
+  $('signin').onsubmit = async e => {
+    e.preventDefault(); $('si-err').textContent = ''; $('si-go').disabled = true;
+    const email = $('si-email').value.trim();
+    if (!sent) {
+      const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname } });
+      $('si-go').disabled = false;
+      if (error) { $('si-err').textContent = errText(error); return; }
+      sent = true; $('si-code-box').hidden = false; $('si-go').textContent = t('verify'); $('si-note').textContent = t('codeSent');
+      $('si-code').focus();
+    } else {
+      const { error } = await sb.auth.verifyOtp({ email, token: $('si-code').value.trim(), type: 'email' });
+      $('si-go').disabled = false;
+      if (error) $('si-err').textContent = t('e_code');
+    }
+  };
+}
+
+/* ---------- seller sign-up (create the shop) ---------- */
+function slug(s) { return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30); }
+function renderSignup() {
+  root.innerHTML = `<main class="wrap"><div class="grid2">
+    <div><h2>${t('suTitle')}</h2><p class="muted">${t('suText')}</p>
+      <ol class="small">${['su1','su2','su3'].map(k => `<li>${t(k)}</li>`).join('')}</ol></div>
+    <form class="card" id="su">
+      <label for="su-name">${t('shopName')}</label><input id="su-name" required minlength="2" maxlength="60" placeholder="Mimi Styles">
+      <label for="su-handle">${t('shopLink')}</label><input id="su-handle" required pattern="[a-z0-9][a-z0-9-]{2,29}" placeholder="mimistyles">
+      <p class="small muted" id="su-link"></p>
+      <label for="su-phone">${t('waPhone')}</label><input id="su-phone" type="tel" required placeholder="6 77 00 00 00">
+      <div class="grid2" style="gap:10px">
+        <div><label for="su-city">${t('city')}</label><select id="su-city">${CITIES.map(c => `<option value="${c}">${c === 'Other' ? t('otherCity') : c}</option>`).join('')}</select></div>
+        <div><label for="su-hood">${t('hood')}</label><input id="su-hood" required minlength="2" maxlength="60" placeholder="Bonamoussadi"></div>
+      </div>
+      <p class="err" id="su-err"></p>
+      <button type="submit" id="su-go">${t('createShop')}</button>
+    </form></div></main>`;
+  let touched = false;
+  const showLink = () => { const h = $('su-handle').value; $('su-link').textContent = h ? shopLink(h) : ''; };
+  $('su-name').oninput = () => { if (!touched) { $('su-handle').value = slug($('su-name').value); showLink(); } };
+  $('su-handle').oninput = () => { touched = true; $('su-handle').value = slug($('su-handle').value); showLink(); };
+  $('su').onsubmit = async e => {
+    e.preventDefault(); $('su-err').textContent = ''; $('su-go').disabled = true;
+    const row = { owner_id: session.user.id, name: $('su-name').value.trim(), handle: $('su-handle').value, phone: $('su-phone').value.trim(), city: $('su-city').value, hood: $('su-hood').value.trim() };
+    const { error } = await sb.from('shops').insert(row);
+    $('su-go').disabled = false;
+    if (error) { $('su-err').textContent = error.code === '23505' ? t('e_taken') : errText(error); return; }
+    route();
+  };
+}
+
+/* ---------- seller dashboard ---------- */
+const TABS = ['products','cards','orders','drops','leader','grow','settings'];
+async function load(what) {
+  const id = me.shop.id;
+  if (what.includes('products')) { const { data } = await sb.from('products').select('*').eq('shop_id', id).eq('active', true).order('created_at', { ascending: false }); me.products = data || []; }
+  if (what.includes('orders')) { const { data } = await sb.from('orders').select('*').eq('shop_id', id).order('created_at', { ascending: false }).limit(100); me.orders = data || []; }
+  if (what.includes('drops')) { const { data } = await sb.from('drops').select('*').eq('shop_id', id).gte('starts_at', new Date(Date.now() - 36e5).toISOString()).order('starts_at'); me.drops = data || []; }
+  if (what.includes('stats')) { const { data } = await sb.rpc('my_stats'); me.stats = (data && data[0]) || { week_sales: 0, open_orders: 0, streak: 0, delivered_days: [] }; }
+}
+async function renderDashboard() {
+  await load(['products','orders','drops','stats']);
+  const s = me.shop, st = me.stats;
+  root.innerHTML = `<section class="hero"><div class="wrap grid2" style="align-items:end">
+      <div><h1>${esc(s.name)}</h1><div class="row small" style="margin-top:8px">${s.verified ? `<span class="pill ok">${t('verified')}</span>` : `<span class="pill sun">${t('notVerified')}</span>`}<span>${esc(s.hood)}, ${esc(s.city)}</span><span class="pill">${s.plan === 'pro' ? 'Pro' : t('free')}</span></div></div>
+      <div><div class="stats"><div><b>${num(st.week_sales)}</b><span>${t('soldWeek')}</span></div><div><b>${st.open_orders}</b><span>${t('openOrders')}</span></div><div><b>${st.streak}</b><span>${t('streakDays')}</span></div></div>
+      <div class="link-box"><code>${esc(shopLink(s.handle))}</code><button class="sun" id="copy-shop">${t('copy')}</button></div></div>
+    </div></section>
+    <nav class="tabs"><div class="wrap" role="tablist">${TABS.map(k => `<button role="tab" data-tab="${k}" aria-selected="${k === me.tab}">${t('tab_' + k)}${k === 'orders' && st.open_orders ? ` <span class="pill sun">${st.open_orders}</span>` : ''}</button>`).join('')}</div></nav>
+    <main class="wrap" id="view"></main>`;
+  $('copy-shop').onclick = e => copy(shopLink(s.handle), e.target);
+  root.querySelector('nav.tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { me.tab = b.dataset.tab; renderDashboard(); } };
+  ({ products: viewProducts, cards: viewCards, orders: viewOrders, drops: viewDrops, leader: viewLeader, grow: viewGrow, settings: viewSettings })[me.tab]();
+}
+
+/* products */
+async function resizeImage(file, max = 1200) {
+  const img = await createImageBitmap(file);
+  const k = Math.min(1, max / Math.max(img.width, img.height));
+  const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+}
+function viewProducts() {
+  const v = $('view');
+  const lim = me.shop.plan === 'free' ? t('limitFree', { n: me.products.length }) : t('limitPro');
+  v.innerHTML = `<div class="grid2">
+    <div><h2>${t('yourProducts')}</h2><p class="muted small">${lim}</p>
+      <div class="grid3">${me.products.map(p => `<div class="card prod">${thumb(p)}
+        <div><strong>${esc(p.name)}</strong><div class="price">${fmt(p.price)}</div></div>
+        <label for="stk-${p.id}" style="margin:0">${t('inStock')}</label><input id="stk-${p.id}" type="number" min="0" value="${p.stock}" data-stock="${p.id}">
+        <div class="acts"><button class="sun" data-card="${p.id}">${t('makeCard')}</button><button class="ghost" data-remove="${p.id}">${t('remove')}</button></div></div>`).join('') || `<div class="empty">${t('noProducts')}</div>`}</div></div>
+    <form class="card" id="add">
+      <h3>${t('addProduct')}</h3>
+      <label for="p-name">${t('name')}</label><input id="p-name" required minlength="2" maxlength="80" placeholder="${t('phName')}">
+      <div class="grid2" style="gap:10px">
+        <div><label for="p-price">${t('priceF')}</label><input id="p-price" type="number" min="100" step="50" required placeholder="6500"></div>
+        <div><label for="p-stock">${t('inStock')}</label><input id="p-stock" type="number" min="0" value="1"></div>
+      </div>
+      <label for="p-photo">${t('photo')}</label><input id="p-photo" type="file" accept="image/*">
+      <p class="err" id="p-err"></p>
+      <button type="submit" id="p-go">${t('addProduct')}</button>
+    </form></div>`;
+  $('add').onsubmit = async e => {
+    e.preventDefault(); $('p-err').textContent = ''; $('p-go').disabled = true; $('p-go').textContent = t('saving');
+    try {
+      let photo_path = null; const f = $('p-photo').files[0];
+      if (f) {
+        const blob = await resizeImage(f);
+        photo_path = `${me.shop.id}/${crypto.randomUUID()}.jpg`;
+        const { error } = await sb.storage.from('product-photos').upload(photo_path, blob, { contentType: 'image/jpeg' });
+        if (error) throw error;
+      }
+      const { error } = await sb.from('products').insert({ shop_id: me.shop.id, name: $('p-name').value.trim(), price: +$('p-price').value, stock: +$('p-stock').value || 0, photo_path });
+      if (error) throw error;
+      renderDashboard();
+    } catch (err) { $('p-err').textContent = errText(err); $('p-go').disabled = false; $('p-go').textContent = t('addProduct'); }
+  };
+  v.onchange = async e => { const id = e.target.dataset.stock; if (id) await sb.from('products').update({ stock: Math.max(0, +e.target.value || 0) }).eq('id', id); };
+  v.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.card) { me.card.pid = b.dataset.card; me.tab = 'cards'; renderDashboard(); }
+    if (b.dataset.remove) { b.disabled = true; await sb.from('products').update({ active: false }).eq('id', b.dataset.remove); renderDashboard(); }
+  };
+}
+
+/* card maker: draws a 1080x1920 PNG for Status/TikTok */
+function captionFor(p, style) {
+  const s = me.shop;
+  const k = { new: 'capNew', drop: 'capDrop', last: 'capLast', promo: 'capPromo' }[style];
+  return t(k, { shop: s.name, name: p.name, price: fmt(p.price), promo: fmt(Math.round(p.price * 0.85 / 50) * 50), stock: p.stock }) + '\n' + t('capFoot', { city: s.city }) + '\n' + shopLink(s.handle);
+}
+function wrapLines(ctx, text, maxW) {
+  const words = text.split(' '), lines = []; let line = '';
+  for (const w of words) { const test = line ? line + ' ' + w : w; if (ctx.measureText(test).width > maxW && line) { lines.push(line); line = w; } else line = test; }
+  if (line) lines.push(line); return lines.slice(0, 3);
+}
+async function drawCard(canvas, p, style) {
+  const W = 1080, H = 1920, ctx = canvas.getContext('2d'); canvas.width = W; canvas.height = H;
+  await document.fonts?.ready;
+  const c = COLORS[[...p.id].reduce((a, ch) => a + ch.charCodeAt(0), 0) % COLORS.length];
+  ctx.fillStyle = c; ctx.fillRect(0, 0, W, H);
+  const u = photoUrl(p.photo_path);
+  if (u) {
+    try {
+      const img = await new Promise((ok, no) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = no; i.src = u; });
+      const k = Math.max(W / img.width, H / img.height), w = img.width * k, h = img.height * k;
+      ctx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
+    } catch (e) {}
+  }
+  const g = ctx.createLinearGradient(0, H * 0.4, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.8)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const pad = 80; let y = H - 600;
+  const tag = t({ new: 'stNew', drop: 'stDrop', last: 'stLast', promo: 'stPromo' }[style]);
+  ctx.font = '700 44px Inter, sans-serif'; const tw = ctx.measureText(tag).width + 48;
+  ctx.fillStyle = '#ffc21a'; ctx.beginPath(); ctx.roundRect(pad, y, tw, 76, 16); ctx.fill();
+  ctx.fillStyle = '#1d140e'; ctx.fillText(tag, pad + 24, y + 53);
+  y += 160; ctx.fillStyle = '#fff'; ctx.font = '800 96px Sora, sans-serif';
+  for (const l of wrapLines(ctx, p.name, W - pad * 2)) { ctx.fillText(l, pad, y); y += 104; }
+  const price = style === 'promo' ? Math.round(p.price * 0.85 / 50) * 50 : p.price;
+  ctx.font = '800 84px Sora, sans-serif'; ctx.fillText(fmt(price), pad, y + 10);
+  if (style === 'promo') { const x = pad + ctx.measureText(fmt(price) + '  ').width; ctx.font = '600 48px Inter, sans-serif'; ctx.globalAlpha = .75; ctx.fillText(fmt(p.price), x, y + 10); const w = ctx.measureText(fmt(p.price)).width; ctx.fillRect(x, y - 6, w, 5); ctx.globalAlpha = 1; }
+  ctx.font = '600 40px Inter, sans-serif'; ctx.globalAlpha = .9;
+  ctx.fillText(me.shop.name + (me.shop.verified ? ' · ' + t('verified') : ''), pad, H - 150);
+  const linkText = shopLink(me.shop.handle).replace(/^https?:\/\//, '');
+  let fs = 40; while (fs > 22 && ctx.measureText(linkText).width > W - pad * 2) { fs -= 2; ctx.font = `600 ${fs}px Inter, sans-serif`; }
+  ctx.fillText(linkText, pad, H - 92); ctx.globalAlpha = 1;
+}
+function viewCards() {
+  const v = $('view');
+  if (!me.products.length) { v.innerHTML = `<div class="empty">${t('noProducts')}</div>`; return; }
+  if (!me.products.some(p => p.id === me.card.pid)) me.card.pid = me.products[0].id;
+  v.innerHTML = `<h2>${t('cardTitle')}</h2><p class="muted">${t('cardText')}</p>
+    <div class="maker"><canvas class="preview" id="cv" width="1080" height="1920" role="img" aria-label="${t('cardTitle')}"></canvas>
+    <div class="card">
+      <label for="c-prod">${t('product')}</label><select id="c-prod">${me.products.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>
+      <label for="c-style">${t('style')}</label><select id="c-style">${['new','drop','last','promo'].map(k => `<option value="${k}">${t({ new: 'stNew', drop: 'stDrop', last: 'stLast', promo: 'stPromo' }[k])}</option>`).join('')}</select>
+      <div class="row" style="margin-top:12px"><button id="c-dl" class="sun">${t('download')}</button><button id="c-share" hidden>${t('shareCard')}</button></div>
+      <label for="c-cap">${t('caption')}</label><textarea id="c-cap"></textarea>
+      <div class="row" style="margin-top:10px"><button id="c-copy" class="ghost">${t('copyCaption')}</button><a id="c-wa" class="pill ok" style="min-height:44px;padding:0 16px;text-decoration:none" target="_blank" rel="noopener">${t('openWa')}</a></div>
+      <p class="small muted" id="c-msg"></p>
+    </div></div>`;
+  $('c-prod').value = me.card.pid; $('c-style').value = me.card.style;
+  const redraw = async () => {
+    const p = me.products.find(x => x.id === me.card.pid);
+    await drawCard($('cv'), p, me.card.style);
+    $('c-cap').value = captionFor(p, me.card.style);
+    $('c-wa').href = 'https://wa.me/?text=' + encodeURIComponent($('c-cap').value);
+  };
+  redraw();
+  $('c-prod').onchange = e => { me.card.pid = e.target.value; redraw(); };
+  $('c-style').onchange = e => { me.card.style = e.target.value; redraw(); };
+  $('c-cap').oninput = e => { $('c-wa').href = 'https://wa.me/?text=' + encodeURIComponent(e.target.value); };
+  $('c-copy').onclick = e => copy($('c-cap').value, e.target);
+  const toBlob = () => new Promise(r => $('cv').toBlob(r, 'image/png'));
+  $('c-dl').onclick = async () => {
+    try {
+      const b = await toBlob(); const a = document.createElement('a');
+      a.href = URL.createObjectURL(b); a.download = 'bayam-' + slug(me.products.find(x => x.id === me.card.pid).name) + '.png';
+      document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      $('c-msg').textContent = t('downloaded');
+    } catch (e) { $('c-msg').textContent = t('e_card'); }
+  };
+  const probe = new File([new Blob()], 'x.png', { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [probe] })) {
+    $('c-share').hidden = false;
+    $('c-share').onclick = async () => {
+      try { const b = await toBlob(); await navigator.share({ files: [new File([b], 'bayam.png', { type: 'image/png' })], text: $('c-cap').value }); }
+      catch (e) { if (e.name !== 'AbortError') $('c-msg').textContent = t('e_card'); }
+    };
+  }
+}
+
+/* orders */
+function viewOrders() {
+  const v = $('view');
+  const stepOf = o => STATUS.indexOf(o.status);
+  const next = o => ({
+    deposit_pending: `<button class="ok" data-st="deposit_paid" data-id="${o.id}">${t('depReceived')}</button><button class="ghost" data-st="cancelled" data-id="${o.id}">${t('cancel')}</button>`,
+    deposit_paid: `<button data-st="packed" data-id="${o.id}">${t('markPacked')}</button><button class="ghost" data-st="cancelled" data-id="${o.id}">${t('cancel')}</button>`,
+    packed: `<button class="sun" data-rider="${o.id}">${t('bookRider')}</button>`,
+    rider_booked: `<button data-st="delivered" data-id="${o.id}">${t('markDelivered')}</button>`,
+    delivered: `<span class="pill ok">${t('s_delivered')}</span>`,
+    cancelled: `<span class="pill">${t('s_cancelled')}</span>`
+  })[o.status];
+  v.innerHTML = `<div class="row" style="justify-content:space-between"><div><h2>${t('tab_orders')}</h2><p class="muted small">${t('ordersText')}</p></div><button class="ghost" id="o-refresh">${t('refresh')}</button></div>
+    <div class="grid3" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">${me.orders.map(o => `<div class="card order">
+      <div class="top"><div><strong>${esc(o.product_name)}</strong><div class="small muted">${esc(o.buyer_name)} · ${esc(o.hood)} · <code>${esc(o.tracking_code)}</code></div></div><span class="pill ${o.status === 'delivered' ? 'ok' : ''}">${t('s_' + o.status)}</span></div>
+      ${o.status !== 'cancelled' ? `<div class="steps">${STATUS.map((_, i) => `<div class="${i <= stepOf(o) ? 'done' : ''}"></div>`).join('')}</div>` : ''}
+      <div class="small">${t('orderMoney', { dep: fmt(o.deposit), pay: PAY[o.pay_method], bal: fmt(o.price - o.discount - o.deposit) })}${o.discount ? ' · ' + t('discount') + ' ' + fmt(o.discount) : ''}${o.rider_name ? ' · ' + t('rider') + ' ' + esc(o.rider_name) : ''}</div>
+      <div class="small muted">${new Date(o.created_at).toLocaleString(loc(), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>
+      <div class="row">${next(o)}<a class="small" target="_blank" rel="noopener" href="${esc(waLink(o.buyer_phone, t('waBuyer', { name: o.buyer_name, product: o.product_name, link: trackLink(o.tracking_code) })))}">${t('msgBuyer')}</a></div>
+    </div>`).join('') || `<div class="empty">${t('noOrders')}</div>`}</div>`;
+  $('o-refresh').onclick = () => renderDashboard();
+  v.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.st) {
+      if (b.dataset.st === 'cancelled' && !(await confirmBox(t('cancelConfirm')))) return;
+      b.disabled = true;
+      const { error } = await sb.rpc('set_order_status', { p_order: b.dataset.id, p_status: b.dataset.st });
+      if (error) alertBox(errText(error)); renderDashboard();
+    }
+    if (b.dataset.rider) riderDialog(b.dataset.rider);
+  };
+  pollT = setInterval(async () => { const n = me.orders.length; await load(['orders']); if (me.orders.length !== n && me.tab === 'orders') renderDashboard(); }, 30000);
+}
+function riderDialog(id) {
+  const f = $('dlg-form');
+  f.innerHTML = `<h3>${t('bookRider')}</h3><p class="small muted">${t('riderText')}</p>
+    <label for="r-name">${t('riderName')}</label><input id="r-name" required maxlength="60">
+    <label for="r-fare">${t('riderFare')}</label><input id="r-fare" type="number" min="0" step="100" value="1000">
+    <p class="err" id="r-err"></p>
+    <div class="row" style="justify-content:flex-end"><button type="button" class="ghost" id="r-x">${t('close')}</button><button type="submit">${t('confirm')}</button></div>`;
+  $('r-x').onclick = () => $('dlg').close();
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const { error } = await sb.rpc('set_order_status', { p_order: id, p_status: 'rider_booked', p_rider: $('r-name').value.trim(), p_fare: +$('r-fare').value || 0 });
+    if (error) { $('r-err').textContent = errText(error); return; }
+    $('dlg').close(); renderDashboard();
+  };
+  $('dlg').showModal();
+}
+function confirmBox(msg) {
+  return new Promise(res => {
+    const f = $('dlg-form');
+    f.innerHTML = `<p>${esc(msg)}</p><div class="row" style="justify-content:flex-end"><button type="button" class="ghost" id="cf-no">${t('back')}</button><button type="button" id="cf-yes">${t('confirm')}</button></div>`;
+    $('cf-no').onclick = () => { $('dlg').close(); res(false); };
+    $('cf-yes').onclick = () => { $('dlg').close(); res(true); };
+    f.onsubmit = e => e.preventDefault();
+    $('dlg').showModal();
+  });
+}
+function alertBox(msg) { confirmBox(msg); }
+
+/* drops */
+function viewDrops() {
+  const v = $('view');
+  v.innerHTML = `<div class="grid2"><div><h2>${t('tab_drops')}</h2><p class="muted small">${t('dropsText')}</p>
+    <div class="lb">${me.drops.map(d => `<div class="lb-row"><span class="n">•</span><div><strong>${esc(d.name)}</strong><div class="small muted">${new Date(d.starts_at).toLocaleString(loc(), { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })} · ${t('watchers', { n: d.watchers })}</div></div><button class="ghost" data-del="${d.id}">${t('cancel')}</button></div>`).join('') || `<div class="empty">${t('noDrops')}</div>`}</div></div>
+    <form class="card" id="dr"><h3>${t('newDrop')}</h3>
+      <label for="d-name">${t('dropName')}</label><input id="d-name" required minlength="2" maxlength="60" placeholder="${t('phDrop')}">
+      <label for="d-at">${t('dropAt')}</label><input id="d-at" type="datetime-local" required>
+      <p class="err" id="d-err"></p><button type="submit" class="sun">${t('schedule')}</button></form></div>`;
+  $('dr').onsubmit = async e => {
+    e.preventDefault();
+    const at = new Date($('d-at').value);
+    if (!(at > new Date())) { $('d-err').textContent = t('e_future'); return; }
+    const { error } = await sb.from('drops').insert({ shop_id: me.shop.id, name: $('d-name').value.trim(), starts_at: at.toISOString() });
+    if (error) { $('d-err').textContent = errText(error); return; }
+    renderDashboard();
+  };
+  v.onclick = async e => { const b = e.target.closest('[data-del]'); if (b) { await sb.from('drops').delete().eq('id', b.dataset.del); renderDashboard(); } };
+}
+
+/* leaderboard + streak */
+async function viewLeader() {
+  const v = $('view'), s = me.shop, st = me.stats;
+  v.innerHTML = `<p class="muted">…</p>`;
+  const { data } = await sb.rpc('leaderboard', { p_city: s.city, p_hood: s.hood });
+  const rows = data || [], max = Math.max(1, ...rows.map(r => r.total));
+  const days = new Set(st.delivered_days || []);
+  const dayKey = d => { const x = new Date(d.toLocaleString('en-US', { timeZone: 'Africa/Douala' })); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+  v.innerHTML = `<div class="grid2"><div><h2>${t('lbTitle', { hood: esc(s.hood) })}</h2><p class="muted small">${t('lbText')}</p>
+    <div class="lb">${rows.map((r, i) => `<div class="lb-row ${r.handle === s.handle ? 'me' : ''}"><span class="n">${i + 1}</span><div><strong>${esc(r.shop_name)}</strong>${r.handle === s.handle ? ` <span class="pill">${t('you')}</span>` : ''}<div class="bar"><i style="width:${r.total / max * 100}%"></i></div></div><strong>${fmt(r.total)}</strong></div>`).join('')}</div>
+    <p class="small muted">${rows.length < 2 ? t('lbAlone') : ''}</p></div>
+    <div class="card"><h3>${t('streakTitle')}</h3><p class="small muted">${t('streakText')}</p>
+      <div class="dots">${[6,5,4,3,2,1,0].map(i => { const d = new Date(Date.now() - i * 864e5); return `<span class="${days.has(dayKey(d)) ? 'on' : ''}">${d.toLocaleDateString(loc(), { weekday: 'narrow' })}</span>`; }).join('')}</div>
+      <span class="pill ${st.streak >= 7 ? 'ok' : ''}">${st.streak >= 7 ? t('hotEarned') : t('hotLeft', { n: 7 - st.streak })}</span></div></div>`;
+}
+
+/* grow: referrals + plan */
+async function viewGrow() {
+  const v = $('view');
+  const { data } = await sb.from('referral_codes').select('code,uses').eq('shop_id', me.shop.id).order('uses', { ascending: false }).limit(20);
+  v.innerHTML = `<div class="grid2"><div class="card"><h3>${t('refTitle')}</h3><p class="small">${t('refText')}</p>
+      <div class="lb">${(data || []).map(r => `<div class="lb-row"><span class="n">${r.uses}</span><div><code>${esc(r.code)}</code><div class="small muted">${t('refUses', { n: r.uses })}</div></div><span></span></div>`).join('') || `<div class="empty small">${t('noRefs')}</div>`}</div></div>
+    <div class="card"><h3>${t('planTitle')}</h3>
+      <label for="g-sales">${t('monthlySales')}</label><input id="g-sales" type="number" min="0" step="5000" value="120000">
+      <div class="grid2" style="gap:10px;margin-top:10px" id="plans"></div>
+      <p class="small muted">${t('planText')}</p></div></div>`;
+  const draw = () => {
+    const s = Math.max(0, +$('g-sales').value || 0), free = s * 0.03, pro = 2500;
+    $('plans').innerHTML = [[t('free'), 'free', free], ['Pro', 'pro', pro]].map(([n, k, c]) => `<div class="card" style="${c === Math.min(free, pro) ? 'border:2px solid var(--coral)' : ''}"><span class="small muted">${n}</span><div class="price">${fmt(c)}</div><span class="small">${t('perMonth')}</span>${me.shop.plan === k ? `<div><span class="pill ok">${t('current')}</span></div>` : ''}</div>`).join('');
+  };
+  draw(); $('g-sales').oninput = draw;
+}
+
+/* settings */
+function viewSettings() {
+  const v = $('view'), s = me.shop;
+  v.innerHTML = `<form class="card" id="set" style="max-width:560px"><h3>${t('tab_settings')}</h3>
+    <label for="st-name">${t('shopName')}</label><input id="st-name" required minlength="2" maxlength="60" value="${esc(s.name)}">
+    <label for="st-phone">${t('waPhone')}</label><input id="st-phone" type="tel" required value="${esc(s.phone)}">
+    <div class="grid2" style="gap:10px"><div><label for="st-city">${t('city')}</label><select id="st-city">${CITIES.map(c => `<option value="${c}" ${c === s.city ? 'selected' : ''}>${c === 'Other' ? t('otherCity') : c}</option>`).join('')}</select></div>
+      <div><label for="st-hood">${t('hood')}</label><input id="st-hood" required value="${esc(s.hood)}"></div></div>
+    <label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input id="st-lb" type="checkbox" style="width:auto;min-height:0" ${s.show_on_leaderboard ? 'checked' : ''}>${t('showLb')}</label>
+    <p class="small muted">${t('handleFixed', { link: shopLink(s.handle) })}</p>
+    <p class="err" id="st-err"></p><button type="submit">${t('save')}</button></form>`;
+  $('set').onsubmit = async e => {
+    e.preventDefault();
+    const { error } = await sb.from('shops').update({ name: $('st-name').value.trim(), phone: $('st-phone').value.trim(), city: $('st-city').value, hood: $('st-hood').value.trim(), show_on_leaderboard: $('st-lb').checked }).eq('id', s.id);
+    if (error) { $('st-err').textContent = errText(error); return; }
+    route();
+  };
+}
+
+/* ---------- public shop page ---------- */
+async function renderShop(handle) {
+  const { data: s } = await sb.from('shops').select('*').eq('handle', handle.toLowerCase()).maybeSingle();
+  if (!s) { root.innerHTML = `<main class="wrap"><div class="empty">${t('noShop')}</div></main>`; return; }
+  document.title = s.name + ' · Bayam';
+  const [{ data: prods }, { data: stats }, { data: revs }, { data: drops }] = await Promise.all([
+    sb.from('products').select('*').eq('shop_id', s.id).eq('active', true).order('created_at', { ascending: false }),
+    sb.rpc('shop_public_stats', { p_shop: s.id }),
+    sb.from('reviews').select('buyer_name,rating,body,created_at').eq('shop_id', s.id).order('created_at', { ascending: false }).limit(10),
+    sb.from('drops').select('*').eq('shop_id', s.id).gte('starts_at', new Date(Date.now() - 36e5).toISOString()).order('starts_at').limit(1)
+  ]);
+  const st = (stats && stats[0]) || {}, drop = drops && drops[0];
+  root.innerHTML = `<main class="wrap">
+    <div class="shop-head"><div class="avatar">${esc(s.name[0])}</div><div><h2>${esc(s.name)}</h2>
+      <div class="row small">${s.verified ? `<span class="pill ok">${t('verified')}</span>` : ''}${st.reviews ? `<span class="stars">★ ${String(st.rating).replace('.', lang === 'fr' ? ',' : '.')} (${st.reviews})</span>` : ''}<span class="muted">${esc(s.hood)}, ${esc(s.city)}</span>${st.streak >= 7 ? `<span class="pill sun">${t('hot')}</span>` : ''}</div></div></div>
+    ${drop ? `<div class="drop-strip"><span><b>${esc(drop.name)}</b> · ${new Date(drop.starts_at).toLocaleString(loc(), { weekday: 'long', hour: '2-digit', minute: '2-digit' })}</span><button class="sun" id="remind" style="min-height:38px">${t('remindMe')}</button></div>` : ''}
+    <div class="grid2" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr)">
+      <div class="grid3">${(prods || []).map(p => `<div class="card prod">${thumb(p)}<div><strong>${esc(p.name)}</strong><div class="price">${fmt(p.price)}</div><span class="small muted">${p.stock ? t('depositFrom', { d: fmt(Math.ceil(p.price * 0.2 / 50) * 50) }) : t('soldOut')}</span></div>
+        <button ${p.stock ? '' : 'disabled'} data-buy="${p.id}">${t('order')}</button></div>`).join('') || `<div class="empty">${t('noProductsPublic')}</div>`}</div>
+      <div class="card"><h3>${t('howPay')}</h3><p class="small">${t('howPayText')}</p>
+        <p class="small"><a href="?t=">${t('trackLink')}</a></p>
+        <h3 style="margin-top:14px">${t('reviews')}</h3>${(revs || []).map(r => `<div class="review"><span class="stars">${'★'.repeat(r.rating)}</span> <strong>${esc(r.buyer_name)}</strong><div class="small">${esc(r.body || '')}</div></div>`).join('') || `<p class="small muted">${t('noReviews')}</p>`}
+        <p class="small muted">${t('reviewRule')}</p></div></div></main>`;
+  if (drop) $('remind').onclick = async e => { e.target.disabled = true; let k = 'bayam.r.' + drop.id, done = false; try { done = !!localStorage.getItem(k); localStorage.setItem(k, '1'); } catch (x) {} if (!done) await sb.rpc('remind_drop', { p_drop: drop.id }); e.target.textContent = t('reminderSet'); };
+  root.onclick = e => { const b = e.target.closest('[data-buy]'); if (b) orderDialog(s, prods.find(p => p.id === b.dataset.buy)); };
+}
+function orderDialog(s, p) {
+  const f = $('dlg-form');
+  f.innerHTML = `<h3>${t('orderTitle', { name: esc(p.name) })}</h3>
+    <label for="o-name">${t('yourName')}</label><input id="o-name" required maxlength="60" autocomplete="name">
+    <label for="o-phone">${t('yourPhone')}</label><input id="o-phone" type="tel" required autocomplete="tel" placeholder="6 77 00 00 00">
+    <label for="o-hood">${t('deliveryHood')}</label><input id="o-hood" required maxlength="80" placeholder="Akwa, ${esc(s.city)}">
+    <label for="o-ref">${t('refCode')}</label><input id="o-ref" maxlength="20">
+    <label>${t('payWith')}</label>
+    <div class="pay-opts"><label><input type="radio" name="pay" value="mtn_momo" checked>MTN MoMo</label><label><input type="radio" name="pay" value="orange_money">Orange Money</label></div>
+    <div class="sum"><div><span>${esc(p.name)}</span><span>${fmt(p.price)}</span></div><div class="muted"><span>${t('depositNow')}</span><span>≈ ${fmt(Math.ceil(p.price * 0.2 / 50) * 50)}</span></div></div>
+    <p class="err" id="o-err"></p>
+    <div class="row" style="justify-content:flex-end"><button type="button" class="ghost" id="o-x">${t('close')}</button><button type="submit" id="o-go">${t('placeOrder')}</button></div>`;
+  $('o-x').onclick = () => $('dlg').close();
+  f.onsubmit = async e => {
+    e.preventDefault(); $('o-go').disabled = true; $('o-err').textContent = '';
+    const pay = f.querySelector('input[name=pay]:checked').value;
+    const { data, error } = await sb.rpc('place_order', { p_product: p.id, p_buyer_name: $('o-name').value.trim(), p_buyer_phone: $('o-phone').value, p_hood: $('o-hood').value.trim(), p_pay: pay, p_ref: $('o-ref').value.trim() || null });
+    if (error) { $('o-go').disabled = false; $('o-err').textContent = errText(error); return; }
+    const o = data[0], phone = $('o-phone').value;
+    try { localStorage.setItem('bayam.phone', phone); } catch (x) {}
+    f.innerHTML = `<h3>${t('orderedTitle')}</h3><p class="small muted">${t('yourCode')}</p><div class="big-code">${esc(o.tracking_code)}</div>
+      <div class="sum">${o.discount ? `<div><span>${t('discount')}</span><span>−${fmt(o.discount)}</span></div>` : ''}<div><strong>${t('depositNow')}</strong><strong>${fmt(o.deposit)}</strong></div><div class="muted"><span>${t('payRider')}</span><span>${fmt(o.balance)}</span></div></div>
+      <p class="small">${t('sendDeposit', { dep: fmt(o.deposit), pay: PAY[o.pay_method], phone: esc(s.phone), code: esc(o.tracking_code) })}</p>
+      <div class="row"><a class="pill ok" style="min-height:44px;padding:0 16px;text-decoration:none" target="_blank" rel="noopener" href="${esc(waLink(s.phone, t('waSeller', { product: p.name, code: o.tracking_code, dep: fmt(o.deposit) })))}">${t('tellSeller')}</a>
+      <a href="?t=${encodeURIComponent(o.tracking_code)}">${t('trackLink')}</a></div>
+      <div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" id="o-done">${t('close')}</button></div>`;
+    $('o-done').onclick = () => { $('dlg').close(); renderShop(s.handle); };
+  };
+  $('dlg').showModal();
+}
+
+/* ---------- order tracking (buyers) ---------- */
+function renderTrack(code) {
+  let phone = ''; try { phone = localStorage.getItem('bayam.phone') || ''; } catch (e) {}
+  root.innerHTML = `<main class="wrap" style="max-width:640px"><h2>${t('trackTitle')}</h2>
+    <form class="card" id="tr"><div class="grid2" style="gap:10px"><div><label for="tr-code">${t('code')}</label><input id="tr-code" required value="${esc(code || '')}" style="text-transform:uppercase"></div>
+      <div><label for="tr-phone">${t('yourPhone')}</label><input id="tr-phone" type="tel" required value="${esc(phone)}"></div></div>
+      <p class="err" id="tr-err"></p><button type="submit">${t('track')}</button></form><div id="tr-out" style="margin-top:16px"></div></main>`;
+  $('tr').onsubmit = async e => {
+    e.preventDefault(); $('tr-err').textContent = '';
+    const { data, error } = await sb.rpc('track_order', { p_code: $('tr-code').value, p_phone: $('tr-phone').value });
+    if (error || !data || !data.length) { $('tr-err').textContent = error ? errText(error) : t('e_order_not_found'); $('tr-out').innerHTML = ''; return; }
+    const o = data[0], i = STATUS.indexOf(o.status);
+    $('tr-out').innerHTML = `<div class="card order"><div class="top"><div><strong>${esc(o.product_name)}</strong><div class="small muted"><a href="?s=${encodeURIComponent(o.shop_handle)}">${esc(o.shop_name)}</a></div></div><span class="pill ${o.status === 'delivered' ? 'ok' : ''}">${t('s_' + o.status)}</span></div>
+      ${o.status !== 'cancelled' ? `<div class="steps">${STATUS.map((_, k) => `<div class="${k <= i ? 'done' : ''}"></div>`).join('')}</div>` : ''}
+      <div class="small">${t('trackMoney', { dep: fmt(o.deposit), bal: fmt(o.price - o.discount - o.deposit) })}${o.rider_name ? ' · ' + t('rider') + ' ' + esc(o.rider_name) : ''}</div></div>
+      ${o.my_referral_code ? `<div class="card" style="margin-top:12px"><h3>${t('yourRef')}</h3><p class="small">${t('yourRefText')}</p><div class="link-box"><code>${esc(o.my_referral_code)}</code><button class="sun" id="tr-copy">${t('copy')}</button></div></div>` : ''}
+      ${o.can_review ? `<form class="card" id="rv" style="margin-top:12px"><h3>${t('leaveReview')}</h3>
+        <label for="rv-stars">${t('stars')}</label><select id="rv-stars">${[5,4,3,2,1].map(n => `<option value="${n}">${'★'.repeat(n)}</option>`).join('')}</select>
+        <label for="rv-body">${t('comment')}</label><textarea id="rv-body" maxlength="400"></textarea><p class="err" id="rv-err"></p><button type="submit">${t('send')}</button></form>` : ''}`;
+    if (o.my_referral_code) $('tr-copy').onclick = ev => copy(o.my_referral_code, ev.target);
+    if (o.can_review) $('rv').onsubmit = async ev => {
+      ev.preventDefault();
+      const { error: er } = await sb.rpc('leave_review', { p_code: $('tr-code').value, p_phone: $('tr-phone').value, p_rating: +$('rv-stars').value, p_body: $('rv-body').value });
+      if (er) { $('rv-err').textContent = errText(er); return; }
+      $('rv').innerHTML = `<p>${t('thanksReview')}</p>`;
+    };
+  };
+  if (code && phone) $('tr').requestSubmit();
+}
+
+setLang(lang);
+}
