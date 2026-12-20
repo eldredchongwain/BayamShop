@@ -24,6 +24,8 @@ This repo holds two things:
 - Ordering gives a tracking code and tells the buyer to send the 20% deposit to the seller's MoMo or Orange Money number. Bayam never holds the money (see the payments plan).
 - Tracking page: `/?t=<code>` plus the buyer's phone number. After delivery, it shows their referral code and lets them review.
 
+**Protection against fake orders:** a phone number can hold at most 2 unconfirmed orders per shop and place 5 orders an hour; one network address can place 10 orders an hour. Orders without a confirmed deposit expire after 4 hours (checked every 10 minutes) and their stock comes back; a seller can restore one if the deposit arrives late. Sellers can block a number from their shop.
+
 **Rules enforced in the database, not the browser:** prices, deposits and discounts are worked out on the server; order steps can only move forward; only the shop owner sees their orders; sellers can't make themselves verified or Pro; 10-product free limit; one review per delivered order; phone numbers match with or without +237.
 
 ## Setup still needed (about 15 minutes, in the Supabase dashboard)
@@ -39,6 +41,5 @@ Project: **BayamShop** (`tkgeuzmchtypmmpbyjkx`, region eu-west-3 Paris).
 ## Before launch
 
 - Get the French reviewed by a native speaker (terms like "Top vendeur", "moto-taxi").
-- Add rate limiting on ordering (a busy or abusive visitor could place many fake orders and tie up stock), for example with Cloudflare in front of the app or an edge function.
 - Phone sign-in by SMS instead of email needs an SMS provider (paid).
 - Automatic MoMo and Orange Money confirmation: see the payments plan doc. Needs a licensed provider.

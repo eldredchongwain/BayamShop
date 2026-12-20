@@ -33,7 +33,7 @@ $('l-en').onclick = () => setLang('en');
 
 function errText(e) {
   const m = (e && (e.message || e.error_description || e.code)) || String(e);
-  for (const k of ['free_plan_limit','sold_out','product_unavailable','bad_phone','order_not_found','not_delivered','bad_transition'])
+  for (const k of ['order_limit','free_plan_limit','sold_out','product_unavailable','bad_phone','order_not_found','not_delivered','bad_transition'])
     if (m.includes(k)) return t('e_' + k);
   if (e && e.code === '23505') return t('e_taken');
   if (/rate limit/i.test(m)) return t('e_rate');
@@ -315,15 +315,17 @@ function viewOrders() {
     packed: `<button class="sun" data-rider="${o.id}">${t('bookRider')}</button>`,
     rider_booked: `<button data-st="delivered" data-id="${o.id}">${t('markDelivered')}</button>`,
     delivered: `<span class="pill ok">${t('s_delivered')}</span>`,
-    cancelled: `<span class="pill">${t('s_cancelled')}</span>`
+    cancelled: `<span class="pill">${t('cr_' + (o.cancel_reason || 'seller'))}</span>${o.cancel_reason === 'expired' ? `<button class="ghost" data-st="deposit_paid" data-id="${o.id}">${t('revive')}</button>` : ''}`
   })[o.status];
+  const canBlock = o => ['deposit_pending','deposit_paid','packed'].includes(o.status);
   v.innerHTML = `<div class="row" style="justify-content:space-between"><div><h2>${t('tab_orders')}</h2><p class="muted small">${t('ordersText')}</p></div><button class="ghost" id="o-refresh">${t('refresh')}</button></div>
     <div class="grid3" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">${me.orders.map(o => `<div class="card order">
       <div class="top"><div><strong>${esc(o.product_name)}</strong><div class="small muted">${esc(o.buyer_name)} · ${esc(o.hood)} · <code>${esc(o.tracking_code)}</code></div></div><span class="pill ${o.status === 'delivered' ? 'ok' : ''}">${t('s_' + o.status)}</span></div>
       ${o.status !== 'cancelled' ? `<div class="steps">${STATUS.map((_, i) => `<div class="${i <= stepOf(o) ? 'done' : ''}"></div>`).join('')}</div>` : ''}
       <div class="small">${t('orderMoney', { dep: fmt(o.deposit), pay: PAY[o.pay_method], bal: fmt(o.price - o.discount - o.deposit) })}${o.discount ? ' · ' + t('discount') + ' ' + fmt(o.discount) : ''}${o.rider_name ? ' · ' + t('rider') + ' ' + esc(o.rider_name) : ''}</div>
+      ${o.status === 'deposit_pending' ? `<div class="small muted">${t('expiresAt', { time: new Date(new Date(o.created_at).getTime() + 4 * 36e5).toLocaleTimeString(loc(), { hour: '2-digit', minute: '2-digit' }) })}</div>` : ''}
       <div class="small muted">${new Date(o.created_at).toLocaleString(loc(), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>
-      <div class="row">${next(o)}<a class="small" target="_blank" rel="noopener" href="${esc(waLink(o.buyer_phone, t('waBuyer', { name: o.buyer_name, product: o.product_name, link: trackLink(o.tracking_code) })))}">${t('msgBuyer')}</a></div>
+      <div class="row">${next(o)}${canBlock(o) ? `<button class="ghost" data-block="${o.id}" style="min-height:36px;font-size:13px">${t('block')}</button>` : ''}<a class="small" target="_blank" rel="noopener" href="${esc(waLink(o.buyer_phone, t('waBuyer', { name: o.buyer_name, product: o.product_name, link: trackLink(o.tracking_code) })))}">${t('msgBuyer')}</a></div>
     </div>`).join('') || `<div class="empty">${t('noOrders')}</div>`}</div>`;
   $('o-refresh').onclick = () => renderDashboard();
   v.onclick = async e => {
@@ -335,6 +337,11 @@ function viewOrders() {
       if (error) alertBox(errText(error)); renderDashboard();
     }
     if (b.dataset.rider) riderDialog(b.dataset.rider);
+    if (b.dataset.block) {
+      if (!(await confirmBox(t('blockConfirm')))) return;
+      const { error } = await sb.rpc('block_buyer', { p_order: b.dataset.block });
+      if (error) alertBox(errText(error)); renderDashboard();
+    }
   };
   pollT = setInterval(async () => { const n = me.orders.length; await load(['orders']); if (me.orders.length !== n && me.tab === 'orders') renderDashboard(); }, 30000);
 }
