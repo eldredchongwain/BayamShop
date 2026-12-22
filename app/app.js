@@ -89,6 +89,7 @@ async function route() {
   if (q.has('fav')) return renderFavs();
   if (q.has('gift')) { try { sessionStorage.setItem('bayam.gift', '1'); } catch (e) {} return renderHome(true); }
   if (q.has('t')) return renderTrack(q.get('t'));
+  if (q.has('admin')) { if (!session) return renderLanding(); $('sign-out').hidden = false; $('sign-out').textContent = t('signOut'); return renderAdmin(); }
   if (!sell) { if (!q.toString()) { try { sessionStorage.removeItem('bayam.gift'); } catch (e) {} } return renderHome(false); }
   if (!session) return renderLanding();
   $('sign-out').hidden = false; $('sign-out').textContent = t('signOut');
@@ -207,6 +208,7 @@ async function renderDashboard() {
     <main class="wrap" id="view"></main>`;
   { const pb = $('plan-renew'); if (pb) pb.onclick = () => goPlans(); }
   $('plan-pill').onclick = () => goPlans();
+  sb.rpc('is_admin').then(({ data }) => { if (data && !$('admin-link')) $('copy-shop').closest('.link-box').insertAdjacentHTML('afterend', `<p style="margin:10px 0 0"><a id="admin-link" href="?admin" style="color:#fff;font-weight:700">Admin →</a></p>`); });
   { const qp = new URLSearchParams(location.search), pid = qp.get('paid');
     if (pid && !me.paidChecked) { me.paidChecked = true; history.replaceState(null, '', '?sell'); me.tab = 'grow'; setTimeout(() => waitForPayment(pid), 50); }
     if (qp.has('paycancel')) { history.replaceState(null, '', '?sell'); } }
@@ -1035,6 +1037,92 @@ async function renderFavs() {
   const sm = Object.fromEntries((ss || []).map(x => [x.id, x]));
   const order = Object.fromEntries(ids.map((id, i) => [id, i]));
   $('fv').innerHTML = (ps || []).sort((a, b) => order[a.id] - order[b.id]).map(p => prodCard({ ...p, shop_name: sm[p.shop_id]?.name || '', verified: sm[p.shop_id]?.verified, hood: sm[p.shop_id]?.hood || '' })).join('') || `<div class="empty" style="grid-column:1/-1">${t('noFavs')}</div>`;
+}
+
+/* ---------- admin (?admin) ---------- */
+const A = (en, fr) => lang === 'fr' ? fr : en;
+const dt = d => d ? new Date(d).toLocaleString(loc(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+const dd = d => d ? new Date(d).toLocaleDateString(loc(), { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+let ADM = { tab: 'requests', q: '' };
+async function renderAdmin() {
+  document.title = 'Admin · Bayam';
+  const { data: ok } = await sb.rpc('is_admin');
+  if (!ok) { root.innerHTML = `<main class="wrap"><div class="empty">${A('This page is for Bayam admins only.', 'Cette page est réservée aux administrateurs de Bayam.')}<br><a href="./">${t('backHome')}</a></div></main>`; return; }
+  const { data: o, error } = await sb.rpc('admin_overview');
+  if (error) { root.innerHTML = `<main class="wrap"><p class="err">${esc(errText(error))}</p></main>`; return; }
+  const tabs = [['requests', A('Plan requests', 'Demandes'), o.open_requests], ['payments', A('Payments', 'Paiements')], ['shops', A('Shops', 'Boutiques')], ['reports', A('Reports', 'Signalements'), o.hidden_shops]];
+  root.innerHTML = `<section class="hero"><div class="wrap"><h1>Admin</h1>
+      <div class="stats" style="grid-template-columns:repeat(auto-fill,minmax(min(140px,100%),1fr))">
+        <div><b>${o.shops}</b><span>${A('shops', 'boutiques')} (+${o.new_shops_7d} ${A('this week', 'cette semaine')})</span></div>
+        <div><b>${o.pro} / ${o.premium}</b><span>Pro / Premium</span></div>
+        <div><b>${num(o.paid_month)}</b><span>${A('FCFA paid this month', 'FCFA payés ce mois')}</span></div>
+        <div><b>${num(o.paid_total)}</b><span>${A('FCFA paid in total', 'FCFA payés au total')}</span></div>
+        <div><b>${o.orders_7d} / ${o.delivered_7d}</b><span>${A('orders / delivered, 7 days', 'commandes / livrées, 7 jours')}</span></div>
+      </div></div></section>
+    <nav class="tabs"><div class="wrap" role="tablist">${tabs.map(([k, n, c]) => `<button role="tab" data-atab="${k}" aria-selected="${ADM.tab === k}">${n}${c ? ` <span class="pill sun">${c}</span>` : ''}</button>`).join('')}</div></nav>
+    <main class="wrap" id="aview"><p class="muted">…</p></main>`;
+  root.querySelector('nav.tabs').onclick = e => { const b = e.target.closest('[data-atab]'); if (b) { ADM.tab = b.dataset.atab; renderAdmin(); } };
+  await ({ requests: admRequests, payments: admPayments, shops: admShops, reports: admReports })[ADM.tab]();
+}
+const monthsSel = (id, def = 1) => `<select data-months="${id}" style="width:auto;min-height:36px">${[1, 3, 6, 12].map(m => `<option value="${m}" ${m === def ? 'selected' : ''}>${t('monthsN', { n: m })}</option>`).join('')}</select>`;
+async function admAct(fn, args, okMsg) {
+  const { error } = await sb.rpc(fn, args);
+  if (error) { alertBox(errText(error)); return false; }
+  if (okMsg) alertBox(okMsg);
+  await renderAdmin(); return true;
+}
+async function admRequests() {
+  const v = $('aview'); const { data } = await sb.rpc('admin_requests');
+  v.innerHTML = `<h2>${A('Plan requests', 'Demandes de formule')}</h2><p class="muted small">${A('Message the seller on WhatsApp, take the payment, then activate.', 'Écris au vendeur sur WhatsApp, encaisse le paiement, puis active.')}</p>
+    <div class="grid3" style="grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr))">${(data || []).map(r => `<div class="card order">
+      <div class="top"><div><strong>${esc(r.shop_name)}</strong><div class="small muted"><a href="?s=${encodeURIComponent(r.handle)}" target="_blank" rel="noopener">${esc(r.handle)}</a> · ${dt(r.created_at)}</div></div><span class="pill sun">${planName(r.plan)}</span></div>
+      <div class="small">${A('Now on', 'Actuellement')} ${planName(r.current_plan)}${r.current_plan !== 'free' && r.plan_until ? ' · ' + t('until', { d: dd(r.plan_until) }) : ''}</div>
+      <div class="row"><a class="pill ok" style="min-height:36px;padding:0 12px;text-decoration:none" target="_blank" rel="noopener" href="${esc(waLink(r.phone, A(`Hello ${r.shop_name}! Thanks for choosing Bayam ${planName(r.plan)}.`, `Bonjour ${r.shop_name} ! Merci d’avoir choisi Bayam ${planName(r.plan)}.`)))}">WhatsApp</a></div>
+      <div class="row">${monthsSel(r.id)}<button data-activate="${r.id}" data-shop="${r.shop_id}" data-plan="${r.plan}">${A('Activate', 'Activer')}</button><button class="ghost" data-dismiss="${r.id}">${A('Dismiss', 'Ignorer')}</button></div></div>`).join('') || `<div class="empty">${A('No open requests.', 'Aucune demande en attente.')}</div>`}</div>`;
+  v.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.activate) { const m = +v.querySelector(`[data-months="${b.dataset.activate}"]`).value; if (await confirmBox(A(`Activate ${planName(b.dataset.plan)} for ${m} month(s)? Only do this once the seller has paid.`, `Activer ${planName(b.dataset.plan)} pour ${m} mois ? Seulement si le vendeur a payé.`))) admAct('admin_set_plan', { p_shop: b.dataset.shop, p_plan: b.dataset.plan, p_months: m }); }
+    if (b.dataset.dismiss && await confirmBox(A('Dismiss this request?', 'Ignorer cette demande ?'))) admAct('admin_dismiss_request', { p_request: b.dataset.dismiss });
+  };
+}
+async function admPayments() {
+  const v = $('aview'); const { data } = await sb.rpc('admin_payments', { p_limit: 100 });
+  v.innerHTML = `<h2>${A('Payments', 'Paiements')}</h2>
+    <div class="lb">${(data || []).map(p => `<div class="lb-row" style="grid-template-columns:minmax(0,1fr) auto"><div><strong>${esc(p.shop_name)}</strong> · ${planName(p.plan)} · ${t('monthsN', { n: p.months })}
+        <div class="small muted">${dt(p.created_at)} · ${t('pm_' + p.method)} · ${esc(p.provider)}${p.error ? ' · ' + esc(p.error) : ''}</div></div>
+      <div style="text-align:right"><strong>${fmt(p.amount)}</strong><div><span class="pill ${p.status === 'paid' ? 'ok' : p.status === 'failed' ? '' : 'sun'}">${t('ps_' + p.status)}</span></div></div></div>`).join('') || `<div class="empty">${A('No payments yet.', 'Aucun paiement.')}</div>`}</div>`;
+}
+async function admShops() {
+  const v = $('aview'); const { data } = await sb.rpc('admin_shops', { p_q: ADM.q || null });
+  v.innerHTML = `<div class="row" style="justify-content:space-between;align-items:flex-end"><h2>${A('Shops', 'Boutiques')}</h2>
+      <form id="as-f" class="row" style="gap:6px"><input id="as-q" value="${esc(ADM.q)}" placeholder="${A('Name, link, phone, city…', 'Nom, lien, téléphone, ville…')}" style="min-width:200px"><button class="ghost">${A('Search', 'Chercher')}</button></form></div>
+    <div class="grid3" style="grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr))">${(data || []).map(s => `<div class="card order">
+      <div class="top"><div><strong>${esc(s.name)}</strong> ${s.verified ? `<span class="pill ok">${t('verified')}</span>` : ''}
+        <div class="small muted"><a href="?s=${encodeURIComponent(s.handle)}" target="_blank" rel="noopener">${esc(s.handle)}</a> · ${esc(s.hood)}, ${esc(s.city)}</div>
+        <div class="small muted">${esc(s.owner_email || '')} · <a href="${esc(waLink(s.phone, ''))}" target="_blank" rel="noopener">${esc(s.phone || '')}</a></div></div>
+        <span class="pill ${s.plan === 'premium' ? 'sun' : ''}">${planName(s.plan)}</span></div>
+      <div class="small">${A('Products', 'Produits')} ${s.products} · ${A('orders', 'commandes')} ${s.orders} · ${A('delivered', 'livrées')} ${s.delivered} · ${A('since', 'depuis')} ${dd(s.created_at)}${s.plan !== 'free' && s.plan_until ? ' · ' + t('until', { d: dd(s.plan_until) }) : ''}</div>
+      ${!s.listed ? `<div class="small muted">${A('Not listed (seller choice)', 'Non visible (choix du vendeur)')}</div>` : !s.is_public ? `<div class="small err">${A('Hidden after reports', 'Cachée après signalements')}</div>` : ''}
+      ${s.open_reports ? `<div class="small">${A('Open reports', 'Signalements ouverts')}: <strong>${s.open_reports}</strong></div>` : ''}
+      <div class="row"><select data-plansel="${s.id}" style="width:auto;min-height:36px"><option value="pro">Pro</option><option value="premium">Premium</option><option value="free">${t('free')}</option></select>${monthsSel(s.id)}<button class="ghost" data-setplan="${s.id}">${A('Set plan', 'Changer')}</button></div>
+      <div class="row"><button class="ghost" data-verify="${s.id}" data-v="${s.verified ? 0 : 1}">${s.verified ? A('Remove badge', 'Retirer le badge') : A('Give verified badge', 'Donner le badge vérifié')}</button></div></div>`).join('') || `<div class="empty">${A('No shops found.', 'Aucune boutique trouvée.')}</div>`}</div>`;
+  $('as-f').onsubmit = e => { e.preventDefault(); ADM.q = $('as-q').value.trim(); admShops(); };
+  v.onclick = async e => {
+    const b = e.target.closest('button'); if (!b || b.form) return;
+    if (b.dataset.setplan) { const id = b.dataset.setplan, p = v.querySelector(`[data-plansel="${id}"]`).value, m = +v.querySelector(`[data-months="${id}"]`).value;
+      if (await confirmBox(p === 'free' ? A('Put this shop back on Free now?', 'Remettre cette boutique en Gratuit maintenant ?') : A(`Give ${planName(p)} for ${m} month(s)? Months are added after any time left on the same plan.`, `Donner ${planName(p)} pour ${m} mois ? Les mois s’ajoutent au temps restant sur la même formule.`))) admAct('admin_set_plan', { p_shop: id, p_plan: p, p_months: m }); }
+    if (b.dataset.verify) admAct('admin_set_verified', { p_shop: b.dataset.verify, p_verified: b.dataset.v === '1' });
+  };
+}
+async function admReports() {
+  const v = $('aview'); const { data } = await sb.rpc('admin_reports');
+  const byShop = {}; for (const r of data || []) (byShop[r.shop_id] ||= { name: r.shop_name, handle: r.handle, list: [] }).list.push(r);
+  v.innerHTML = `<h2>${A('Reports', 'Signalements')}</h2><p class="muted small">${A('A shop reported by 3 different people in 30 days is hidden. Look at the shop; if the reports are unfair, clear them to show it again.', 'Une boutique signalée par 3 personnes différentes en 30 jours est cachée. Regarde la boutique ; si les signalements sont injustes, efface-les pour la remontrer.')}</p>
+    <div class="grid3" style="grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr))">${Object.entries(byShop).map(([id, s]) => `<div class="card order">
+      <div class="top"><div><strong>${esc(s.name)}</strong><div class="small muted"><a href="?s=${encodeURIComponent(s.handle)}" target="_blank" rel="noopener">${esc(s.handle)}</a></div></div><span class="pill sun">${s.list.length}</span></div>
+      <div class="lb">${s.list.map(r => `<div class="small"><strong>${esc(t('rr_' + r.reason))}</strong> · ${dt(r.created_at)}${r.details ? `<div class="muted">${esc(r.details)}</div>` : ''}</div>`).join('')}</div>
+      <div class="row"><button class="ghost" data-clear="${id}">${A('Clear reports', 'Effacer les signalements')}</button></div></div>`).join('') || `<div class="empty">${A('No open reports.', 'Aucun signalement ouvert.')}</div>`}</div>`;
+  v.onclick = async e => { const b = e.target.closest('[data-clear]'); if (b && await confirmBox(A('Clear all reports for this shop? It will show again if it was hidden.', 'Effacer tous les signalements de cette boutique ? Elle réapparaîtra si elle était cachée.'))) admAct('admin_clear_reports', { p_shop: b.dataset.clear }); };
 }
 
 /* ---------- report + rules ---------- */

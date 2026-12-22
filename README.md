@@ -104,3 +104,16 @@ Webhook URLs to register with each provider:
 - Flutterwave (Settings → Webhooks, with the same secret hash as `FLW_SECRET_HASH`): `https://tkgeuzmchtypmmpbyjkx.supabase.co/functions/v1/payments/flutterwave-webhook`
 - Notch Pay: `https://tkgeuzmchtypmmpbyjkx.supabase.co/functions/v1/payments/notchpay-webhook`
 - Stripe (events `checkout.session.completed`, `invoice.paid`, `customer.subscription.updated`, `customer.subscription.deleted`): `https://tkgeuzmchtypmmpbyjkx.supabase.co/functions/v1/payments/stripe-webhook`
+
+## Admin page
+
+Open `https://bayamshop.pages.dev/?admin` (or the **Admin →** link on your shop dashboard). Only accounts in the `admins` table can use it; everyone else sees "admins only", and every admin function checks this on the server.
+
+- **Overview:** shops, Pro / Premium counts, money paid this month and in total, orders this week.
+- **Plan requests:** WhatsApp the seller, then **Activate** for 1, 3, 6 or 12 months, or **Ignore**.
+- **Payments:** every card / MoMo / Orange payment with its status and any error.
+- **Shops:** search; change plan (or back to Free); give or remove the verified badge; see hidden or reported shops.
+- **Reports:** reasons per shop; **Clear reports** shows a hidden shop again.
+
+Add another admin in the SQL editor:
+`insert into admins (user_id) select id from auth.users where email = 'someone@example.com';`
