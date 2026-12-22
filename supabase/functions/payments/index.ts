@@ -19,7 +19,10 @@
 // deno-lint-ignore no-explicit-any
 const g: any = globalThis;
 export const env = (k: string): string => String((g.Deno ? g.Deno.env.get(k) : g.process?.env?.[k]) ?? '').trim(); // ignore stray spaces / line breaks in pasted keys
-const SITE = () => env('SITE_URL') || 'https://bayamshop.pages.dev';
+// Send sellers back to the Bayam address they paid from (only these are allowed).
+const SITES = ['https://bayam.ayongnestudio.com', 'https://bayamshop.pages.dev'];
+let reqOrigin = '';
+const SITE = () => (SITES.includes(reqOrigin) ? reqOrigin : '') || env('SITE_URL') || SITES[0];
 const PRICES: Record<string, number> = { pro: 2500, premium: 5000 };
 const MONTHS = [1, 3, 6, 12];
 
@@ -323,6 +326,7 @@ const uuidOrNil = (s: string) => (/^[0-9a-f-]{36}$/i.test(String(s)) ? s : '0000
 
 export async function handler(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  reqOrigin = req.headers.get('origin') || '';
   if (req.method !== 'POST') return json({ error: 'method' }, 405);
   const path = new URL(req.url).pathname.replace(/\/+$/, '');
   try {

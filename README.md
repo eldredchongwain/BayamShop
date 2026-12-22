@@ -127,3 +127,10 @@ Every product name is checked when it is added or renamed against `banned_terms`
 Add a word: `insert into banned_terms (term, rule) values ('newword', 'r1');` (write it without accents, in lower case; r1 medicines, r2 weapons, r3 drugs, r4 counterfeits, r6 adult).
 
 Limits: only names are checked, not photos, and misspellings can get through. Buyer reports and the admin page remain the backstop.
+
+## Addresses
+
+- Main address: **https://bayam.ayongnestudio.com** (Cloudflare Pages custom domain on ayongnestudio.com). https://bayamshop.pages.dev still works.
+- Shop links, product links and QR posters use the address the seller is on, so sellers should use the main address.
+- Payment pages send the seller back to the address they paid from (only the two addresses above are accepted).
+- Email: admin@ayongnestudio.com forwards to ayongnestudio@gmail.com (Cloudflare Email Routing). Sign-in codes are sent by Brevo from admin@ayongnestudio.com (domain authenticated with DKIM and DMARC).
