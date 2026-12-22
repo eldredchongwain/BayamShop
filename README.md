@@ -12,7 +12,7 @@ This repo holds two things:
 
 ## The real app
 
-**Anyone** (`/`): the home page is for buyers. Search, filter by city, neighbourhood, category and price, sort, see drops coming up, top sellers this week and new shops. Only in-stock products with a photo from shops that allow listing appear. Each product has its own page (`/?p=<id>`) with Order, Share on WhatsApp and Copy link; product cards made in the Card maker link straight to it. Buyers can report a shop; once 3 different people report a shop within 30 days it leaves the home page until reviewed (it still works by link). Bayam's rules list what can't be sold.
+**Anyone** (`/`): the home page is for buyers. Search (forgives typos and swapped letters, ignores accents, and knows French/English/Cameroonian words for the same thing, e.g. jupe = skirt, pagne = ankara), filter by city, neighbourhood, category and price, sort, see drops coming up, top sellers this week and new shops. Only in-stock products with a photo from shops that allow listing appear. Each product has its own page (`/?p=<id>`) with Order, Share on WhatsApp and Copy link; product cards made in the Card maker link straight to it. Buyers can report a shop; once 3 different people report a shop within 30 days it leaves the home page until reviewed (it still works by link). Bayam's rules list what can't be sold.
 
 Sellers reach their area with **Start selling / My shop** in the header (`/?sell`).
 
