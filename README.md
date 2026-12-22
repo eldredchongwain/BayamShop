@@ -19,14 +19,15 @@ This repo holds two things:
 - **Orders:** Waiting for deposit → Deposit received → Packed → Rider booked → Delivered, or Cancelled (stock goes back). One tap to message the buyer on WhatsApp with their tracking link.
 - **Drops**, **neighbourhood leaderboard**, **sales streak** with the Hot seller badge at 7 days, **referral codes**, plan calculator and settings.
 
-**Buyers** (no account needed)
+**Buyers** (no account needed, from any country)
+- Buyers in Cameroon use their mobile number. Buyers abroad (diaspora ordering for family) use their number with its country code and must add the name and Cameroon number of the person receiving it; the rider calls that person. They get a note on paying the deposit through a money-transfer app that sends to MoMo or Orange Money.
 - Shop page: `/?s=<shop-link>`. Shows products, rating, reviews, the next drop with "Remind me".
 - Ordering gives a tracking code and tells the buyer to send the deposit (each seller picks 10%, 20%, 30%, 50% or full payment; default 20%) to the seller's MoMo or Orange Money number. Bayam never holds the money (see the payments plan).
 - Tracking page: `/?t=<code>` plus the buyer's phone number. After delivery, it shows their referral code and lets them review.
 
 **Protection against fake orders:** a phone number can hold at most 2 unconfirmed orders per shop and place 5 orders an hour; one network address can place 10 orders an hour. Orders without a confirmed deposit expire after 4 hours (checked every 10 minutes) and their stock comes back; a seller can restore one if the deposit arrives late. Sellers can block a number from their shop.
 
-**Rules enforced in the database, not the browser:** prices, deposits and discounts are worked out on the server; order steps can only move forward; only the shop owner sees their orders; sellers can't make themselves verified or Pro; 10-product free limit; one review per delivered order; phone numbers match with or without +237.
+**Rules enforced in the database, not the browser:** prices, deposits and discounts are worked out on the server; order steps can only move forward; only the shop owner sees their orders; sellers can't make themselves verified or Pro; 10-product free limit; one review per delivered order; phone numbers match with or without +237; seller numbers must be Cameroon mobiles (9 digits starting with 6).
 
 ## Setup still needed (about 15 minutes, in the Supabase dashboard)
 

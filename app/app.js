@@ -36,15 +36,19 @@ $('l-en').onclick = () => setLang('en');
 
 function errText(e) {
   const m = (e && (e.message || e.error_description || e.code)) || String(e);
-  for (const k of ['order_limit','free_plan_limit','sold_out','product_unavailable','bad_phone','order_not_found','not_delivered','bad_transition'])
+  for (const k of ['need_recipient','bad_recipient','order_limit','free_plan_limit','sold_out','product_unavailable','bad_phone','order_not_found','not_delivered','bad_transition'])
     if (m.includes(k)) return t('e_' + k);
   if (e && e.code === '23505') return t('e_taken');
+  if (m.includes('shops_phone_cm')) return t('e_phone_cm');
   if (/rate limit/i.test(m)) return t('e_rate');
   return t('e_generic') + ' (' + m + ')';
 }
 const photoUrl = p => p ? sb.storage.from('product-photos').getPublicUrl(p).data.publicUrl : '';
 const shopLink = h => location.origin + location.pathname + '?s=' + encodeURIComponent(h);
 const trackLink = c => location.origin + location.pathname + '?t=' + encodeURIComponent(c);
+const pDigits = v => { let d = String(v || '').replace(/\D/g, ''); if (/^00237\d{9}$/.test(d)) d = d.slice(5); else if (/^237\d{9}$/.test(d)) d = d.slice(3); return d; };
+const isCmMobile = v => /^6\d{8}$/.test(pDigits(v));
+const isBuyerPhone = v => isCmMobile(v) || (/^[1-9]\d{7,14}$/.test(pDigits(v)) && pDigits(v).length !== 9);
 const waNumber = p => { const d = String(p || '').replace(/\D/g, ''); return d.length === 9 ? '237' + d : d; };
 const waLink = (phone, text) => 'https://wa.me/' + waNumber(phone) + '?text=' + encodeURIComponent(text);
 function thumb(p) {
@@ -124,7 +128,7 @@ function renderSignup() {
       <label for="su-name">${t('shopName')}</label><input id="su-name" required minlength="2" maxlength="60" placeholder="Mimi Styles">
       <label for="su-handle">${t('shopLink')}</label><input id="su-handle" required pattern="[a-z0-9][a-z0-9-]{2,29}" placeholder="mimistyles">
       <p class="small muted" id="su-link"></p>
-      <label for="su-phone">${t('waPhone')}</label><input id="su-phone" type="tel" required placeholder="6 77 00 00 00">
+      <label for="su-phone">${t('waPhone')}</label><input id="su-phone" type="tel" required placeholder="6 77 00 00 00"><p class="small muted">${t('phoneCmHint')}</p>
       <div class="grid2" style="gap:10px">
         <div><label for="su-city">${t('city')}</label><select id="su-city">${CITIES.map(c => `<option value="${c}">${c === 'Other' ? t('otherCity') : c}</option>`).join('')}</select></div>
         <div><label for="su-hood">${t('hood')}</label><input id="su-hood" required minlength="2" maxlength="60" placeholder="Bonamoussadi"></div>
@@ -138,7 +142,9 @@ function renderSignup() {
   $('su-name').oninput = () => { if (!touched) { $('su-handle').value = slug($('su-name').value); showLink(); } };
   $('su-handle').oninput = () => { touched = true; $('su-handle').value = slug($('su-handle').value); showLink(); };
   $('su').onsubmit = async e => {
-    e.preventDefault(); $('su-err').textContent = ''; $('su-go').disabled = true;
+    e.preventDefault(); $('su-err').textContent = '';
+    if (!isCmMobile($('su-phone').value)) { $('su-err').textContent = t('e_phone_cm'); return; }
+    $('su-go').disabled = true;
     const row = { owner_id: session.user.id, name: $('su-name').value.trim(), handle: $('su-handle').value, phone: $('su-phone').value.trim(), city: $('su-city').value, hood: $('su-hood').value.trim(), deposit_percent: +$('su-dep').value };
     const { error } = await sb.from('shops').insert(row);
     $('su-go').disabled = false;
@@ -324,7 +330,7 @@ function viewOrders() {
   const canBlock = o => ['deposit_pending','deposit_paid','packed'].includes(o.status);
   v.innerHTML = `<div class="row" style="justify-content:space-between"><div><h2>${t('tab_orders')}</h2><p class="muted small">${t('ordersText')}</p></div><button class="ghost" id="o-refresh">${t('refresh')}</button></div>
     <div class="grid3" style="grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr))">${me.orders.map(o => `<div class="card order">
-      <div class="top"><div><strong>${esc(o.product_name)}</strong><div class="small muted">${esc(o.buyer_name)} · ${esc(o.hood)} · <code>${esc(o.tracking_code)}</code></div></div><span class="pill ${o.status === 'delivered' ? 'ok' : ''}">${t('s_' + o.status)}</span></div>
+      <div class="top"><div><strong>${esc(o.product_name)}</strong><div class="small muted">${esc(o.buyer_name)}${isCmMobile(o.buyer_phone) ? '' : ' (' + t('abroad') + ')'} · ${esc(o.hood)} · <code>${esc(o.tracking_code)}</code></div>${o.recipient_name ? `<div class="small">${t('deliverTo')} <strong>${esc(o.recipient_name)}</strong>, <a href="${esc(waLink(o.recipient_phone, t('waRecipient', { name: o.recipient_name, buyer: o.buyer_name, product: o.product_name })))}" target="_blank" rel="noopener">+237 ${esc(o.recipient_phone)}</a></div>` : ''}</div><span class="pill ${o.status === 'delivered' ? 'ok' : ''}">${t('s_' + o.status)}</span></div>
       ${o.status !== 'cancelled' ? `<div class="steps">${STATUS.map((_, i) => `<div class="${i <= stepOf(o) ? 'done' : ''}"></div>`).join('')}</div>` : ''}
       <div class="small">${t('orderMoney', { dep: fmt(o.deposit), pay: PAY[o.pay_method], bal: fmt(o.price - o.discount - o.deposit) })}${o.discount ? ' · ' + t('discount') + ' ' + fmt(o.discount) : ''}${o.rider_name ? ' · ' + t('rider') + ' ' + esc(o.rider_name) : ''}</div>
       ${o.status === 'deposit_pending' ? `<div class="small muted">${t('expiresAt', { time: new Date(new Date(o.created_at).getTime() + 4 * 36e5).toLocaleTimeString(loc(), { hour: '2-digit', minute: '2-digit' }) })}</div>` : ''}
@@ -435,7 +441,7 @@ function viewSettings() {
   const v = $('view'), s = me.shop;
   v.innerHTML = `<form class="card" id="set" style="max-width:560px"><h3>${t('tab_settings')}</h3>
     <label for="st-name">${t('shopName')}</label><input id="st-name" required minlength="2" maxlength="60" value="${esc(s.name)}">
-    <label for="st-phone">${t('waPhone')}</label><input id="st-phone" type="tel" required value="${esc(s.phone)}">
+    <label for="st-phone">${t('waPhone')}</label><input id="st-phone" type="tel" required value="${esc(s.phone)}"><p class="small ${isCmMobile(s.phone) ? 'muted' : 'err'}">${isCmMobile(s.phone) ? t('phoneCmHint') : t('e_phone_cm')}</p>
     <div class="grid2" style="gap:10px"><div><label for="st-city">${t('city')}</label><select id="st-city">${CITIES.map(c => `<option value="${c}" ${c === s.city ? 'selected' : ''}>${c === 'Other' ? t('otherCity') : c}</option>`).join('')}</select></div>
       <div><label for="st-hood">${t('hood')}</label><input id="st-hood" required value="${esc(s.hood)}"></div></div>
     <label for="st-dep">${t('depositPct')}</label>${depSelect('st-dep', s.deposit_percent)}<p class="small muted">${t('depositHelp')}</p>
@@ -444,6 +450,7 @@ function viewSettings() {
     <p class="err" id="st-err"></p><button type="submit">${t('save')}</button></form>`;
   $('set').onsubmit = async e => {
     e.preventDefault();
+    if (!isCmMobile($('st-phone').value)) { $('st-err').textContent = t('e_phone_cm'); return; }
     const { error } = await sb.from('shops').update({ name: $('st-name').value.trim(), phone: $('st-phone').value.trim(), city: $('st-city').value, hood: $('st-hood').value.trim(), show_on_leaderboard: $('st-lb').checked, deposit_percent: +$('st-dep').value }).eq('id', s.id);
     if (error) { $('st-err').textContent = errText(error); return; }
     route();
@@ -481,6 +488,10 @@ function orderDialog(s, p) {
   f.innerHTML = `<h3>${t('orderTitle', { name: esc(p.name) })}</h3>
     <label for="o-name">${t('yourName')}</label><input id="o-name" required maxlength="60" autocomplete="name">
     <label for="o-phone">${t('yourPhone')}</label><input id="o-phone" type="tel" required autocomplete="tel" placeholder="6 77 00 00 00">
+    <p class="small muted">${t('buyerPhoneHint')}</p>
+    <label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input id="o-other" type="checkbox" style="width:auto;min-height:0">${t('forSomeone')}</label>
+    <div id="o-rec" hidden><label for="o-rname">${t('recName')}</label><input id="o-rname" maxlength="60">
+      <label for="o-rphone">${t('recPhone')}</label><input id="o-rphone" type="tel" placeholder="6 77 00 00 00"><p class="small muted">${t('recHint')}</p></div>
     <label for="o-hood">${t('deliveryHood')}</label><input id="o-hood" required maxlength="80" placeholder="Akwa, ${esc(s.city)}">
     <label for="o-ref">${t('refCode')}</label><input id="o-ref" maxlength="20">
     <label>${t('payWith')}</label>
@@ -489,16 +500,29 @@ function orderDialog(s, p) {
     <p class="err" id="o-err"></p>
     <div class="row" style="justify-content:flex-end"><button type="button" class="ghost" id="o-x">${t('close')}</button><button type="submit" id="o-go">${t('placeOrder')}</button></div>`;
   $('o-x').onclick = () => $('dlg').close();
+  const syncRec = () => {
+    const abroad = isBuyerPhone($('o-phone').value) && !isCmMobile($('o-phone').value);
+    if (abroad) $('o-other').checked = true;
+    $('o-other').disabled = abroad;
+    $('o-rec').hidden = !$('o-other').checked;
+    $('o-rname').required = $('o-rphone').required = $('o-other').checked;
+  };
+  $('o-phone').oninput = syncRec; $('o-other').onchange = syncRec;
   f.onsubmit = async e => {
-    e.preventDefault(); $('o-go').disabled = true; $('o-err').textContent = '';
+    e.preventDefault(); $('o-err').textContent = '';
+    if (!isBuyerPhone($('o-phone').value)) { $('o-err').textContent = t('e_bad_phone'); return; }
+    const other = $('o-other').checked;
+    if (other && !isCmMobile($('o-rphone').value)) { $('o-err').textContent = t('e_bad_recipient'); return; }
+    $('o-go').disabled = true;
     const pay = f.querySelector('input[name=pay]:checked').value;
-    const { data, error } = await sb.rpc('place_order', { p_product: p.id, p_buyer_name: $('o-name').value.trim(), p_buyer_phone: $('o-phone').value, p_hood: $('o-hood').value.trim(), p_pay: pay, p_ref: $('o-ref').value.trim() || null });
+    const { data, error } = await sb.rpc('place_order', { p_product: p.id, p_buyer_name: $('o-name').value.trim(), p_buyer_phone: $('o-phone').value, p_hood: $('o-hood').value.trim(), p_pay: pay, p_ref: $('o-ref').value.trim() || null, p_recipient_name: other ? $('o-rname').value.trim() : null, p_recipient_phone: other ? $('o-rphone').value : null });
     if (error) { $('o-go').disabled = false; $('o-err').textContent = errText(error); return; }
     const o = data[0], phone = $('o-phone').value;
     try { localStorage.setItem('bayam.phone', phone); } catch (x) {}
     f.innerHTML = `<h3>${t('orderedTitle')}</h3><p class="small muted">${t('yourCode')}</p><div class="big-code">${esc(o.tracking_code)}</div>
       <div class="sum">${o.discount ? `<div><span>${t('discount')}</span><span>−${fmt(o.discount)}</span></div>` : ''}<div><strong>${t('depositNow', { pct: s.deposit_percent || 20 })}</strong><strong>${fmt(o.deposit)}</strong></div><div class="muted"><span>${t('payRider')}</span><span>${fmt(o.balance)}</span></div></div>
       <p class="small">${t('sendDeposit', { dep: fmt(o.deposit), pay: PAY[o.pay_method], phone: esc(s.phone), code: esc(o.tracking_code) })}</p>
+      ${isCmMobile(phone) ? '' : `<p class="small muted">${t('abroadPay')}</p>`}
       <div class="row"><a class="pill ok" style="min-height:44px;padding:0 16px;text-decoration:none" target="_blank" rel="noopener" href="${esc(waLink(s.phone, t('waSeller', { product: p.name, code: o.tracking_code, dep: fmt(o.deposit) })))}">${t('tellSeller')}</a>
       <a href="?t=${encodeURIComponent(o.tracking_code)}">${t('trackLink')}</a></div>
       <div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" id="o-done">${t('close')}</button></div>`;
