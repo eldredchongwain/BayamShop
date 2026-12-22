@@ -49,3 +49,11 @@ Project: **BayamShop** (`tkgeuzmchtypmmpbyjkx`, region eu-west-3 Paris).
 - Get the French reviewed by a native speaker (terms like "Top vendeur", "moto-taxi").
 - Phone sign-in by SMS instead of email needs an SMS provider (paid).
 - Automatic MoMo and Orange Money confirmation: see the payments plan doc. Needs a licensed provider.
+
+## Sizes, colours, favourites and gifts
+
+- **Sizes and colours.** On a product, tap *Add sizes / colours*, type sizes (S, M, L) and colours (Red, Blue) and a stock for each combination. Product stock becomes the total. Buyers must pick one before ordering, sold-out combinations fade out, and cancelling, expiry or blocking puts the stock back on the right size.
+- **Tell me when it's back.** On a sold-out product or size, buyers leave their number. The seller sees *Waiting for restock: N* on the product and messages each buyer on WhatsApp in one tap.
+- **Favourites.** Buyers tap ♡ on a product; saved on their phone, listed at `?fav`.
+- **Delivery cost up front.** Sellers set fares in Settings (same neighbourhood / elsewhere in the city / other cities). Shown on the product page and in the order form.
+- **Send a gift home** (`?gift`). For people abroad ordering for family in Cameroon: 4 simple steps, and the order form opens with *Delivering to someone else* already ticked.

@@ -37,7 +37,7 @@ $('l-en').onclick = () => setLang('en');
 
 function errText(e) {
   const m = (e && (e.message || e.error_description || e.code)) || String(e);
-  for (const k of ['need_recipient','bad_recipient','order_limit','free_plan_limit','sold_out','product_unavailable','bad_phone','order_not_found','not_delivered','bad_transition'])
+  for (const k of ['pick_variant','need_recipient','bad_recipient','order_limit','free_plan_limit','sold_out','product_unavailable','bad_phone','order_not_found','not_delivered','bad_transition'])
     if (m.includes(k)) return t('e_' + k);
   if (e && e.code === '23505') return t('e_taken');
   if (m.includes('shops_phone_cm')) return t('e_phone_cm');
@@ -79,8 +79,10 @@ async function route() {
   window.scrollTo(0, 0);
   if (q.get('s')) return renderShop(q.get('s'));
   if (q.get('p')) return renderProduct(q.get('p'));
+  if (q.has('fav')) return renderFavs();
+  if (q.has('gift')) { try { sessionStorage.setItem('bayam.gift', '1'); } catch (e) {} return renderHome(true); }
   if (q.has('t')) return renderTrack(q.get('t'));
-  if (!sell) return renderHome();
+  if (!sell) { if (!q.toString()) { try { sessionStorage.removeItem('bayam.gift'); } catch (e) {} } return renderHome(false); }
   if (!session) return renderLanding();
   $('sign-out').hidden = false; $('sign-out').textContent = t('signOut');
   const { data: shop, error } = await sb.from('shops').select('*').eq('owner_id', session.user.id).maybeSingle();
@@ -169,7 +171,17 @@ function renderSignup() {
 const TABS = ['products','cards','orders','money','drops','leader','grow','settings'];
 async function load(what) {
   const id = me.shop.id;
-  if (what.includes('products')) { const { data } = await sb.from('products').select('*').eq('shop_id', id).eq('active', true).order('created_at', { ascending: false }); me.products = data || []; }
+  if (what.includes('products')) {
+    const { data } = await sb.from('products').select('*').eq('shop_id', id).eq('active', true).order('created_at', { ascending: false }); me.products = data || [];
+    const ids = me.products.map(p => p.id); me.variants = {}; me.waiting = {};
+    if (ids.length) {
+      const [{ data: vs }, { data: rq }] = await Promise.all([
+        sb.from('product_variants').select('*').in('product_id', ids).eq('active', true).order('created_at'),
+        sb.from('restock_requests').select('*').in('product_id', ids).is('notified_at', null).order('created_at')]);
+      for (const v of vs || []) (me.variants[v.product_id] ||= []).push(v);
+      for (const r of rq || []) (me.waiting[r.product_id] ||= []).push(r);
+    }
+  }
   if (what.includes('orders')) { const { data } = await sb.from('orders').select('*').eq('shop_id', id).order('created_at', { ascending: false }).limit(100); me.orders = data || []; }
   if (what.includes('drops')) { const { data } = await sb.from('drops').select('*').eq('shop_id', id).gte('starts_at', new Date(Date.now() - 36e5).toISOString()).order('starts_at'); me.drops = data || []; }
   if (what.includes('stats')) { const { data } = await sb.rpc('my_stats'); me.stats = (data && data[0]) || { week_sales: 0, open_orders: 0, streak: 0, delivered_days: [] }; }
@@ -204,7 +216,9 @@ function viewProducts() {
     <div><h2>${t('yourProducts')}</h2><p class="muted small">${lim}</p>
       <div class="grid3">${me.products.map(p => `<div class="card prod">${thumb(p)}
         <div><strong>${esc(p.name)}</strong><div class="price">${fmt(p.price)}</div></div>
-        <label for="stk-${p.id}" style="margin:0">${t('inStock')}</label><input id="stk-${p.id}" type="number" min="0" value="${p.stock}" data-stock="${p.id}">
+        <label for="stk-${p.id}" style="margin:0">${t('inStock')}</label><input id="stk-${p.id}" type="number" min="0" value="${p.stock}" data-stock="${p.id}" ${(me.variants[p.id] || []).length ? `disabled title="${t('stockFromVariants')}"` : ''}>
+        <button type="button" class="ghost" data-var="${p.id}" style="font-size:14px">${(me.variants[p.id] || []).length ? t('variantsN', { n: me.variants[p.id].length }) : t('addVariants')}</button>
+        ${(me.waiting[p.id] || []).length ? `<button type="button" class="sun" data-wait="${p.id}" style="font-size:14px">${t('waitingN', { n: me.waiting[p.id].length })}</button>` : ''}
         <label for="pcat-${p.id}" style="margin:0">${t('productCategory')}</label><select id="pcat-${p.id}" data-cat="${p.id}">${PROD_CATS.map(c => `<option value="${c}" ${p.category === c ? 'selected' : ''}>${t('pc_' + c)}</option>`).join('')}</select>
         <label for="cst-${p.id}" style="margin:0">${t('costPrice')}</label><input id="cst-${p.id}" type="number" min="0" step="50" value="${p.cost_price ?? ''}" placeholder="${t('optional')}" data-cost="${p.id}">
         <div class="acts"><button class="sun" data-card="${p.id}">${t('makeCard')}</button><button class="ghost" data-remove="${p.id}">${t('remove')}</button></div></div>`).join('') || `<div class="empty">${t('noProducts')}</div>`}</div></div>
@@ -245,6 +259,8 @@ function viewProducts() {
   v.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.card) { me.card.pid = b.dataset.card; me.tab = 'cards'; renderDashboard(); }
+    if (b.dataset.var) variantDialog(me.products.find(p => p.id === b.dataset.var));
+    if (b.dataset.wait) waitingDialog(me.products.find(p => p.id === b.dataset.wait));
     if (b.dataset.remove) { b.disabled = true; await sb.from('products').update({ active: false }).eq('id', b.dataset.remove); renderDashboard(); }
   };
 }
@@ -351,7 +367,7 @@ function viewOrders() {
   const canBlock = o => ['deposit_pending','deposit_paid','packed'].includes(o.status);
   v.innerHTML = `<div class="row" style="justify-content:space-between"><div><h2>${t('tab_orders')}</h2><p class="muted small">${t('ordersText')}</p></div><button class="ghost" id="o-refresh">${t('refresh')}</button></div>
     <div class="grid3" style="grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr))">${me.orders.map(o => `<div class="card order">
-      <div class="top"><div><strong>${esc(o.product_name)}</strong><div class="small muted">${esc(o.buyer_name)}${isCmMobile(o.buyer_phone) ? '' : ' (' + t('abroad') + ')'} · ${esc(o.hood)} · <code>${esc(o.tracking_code)}</code></div>${o.recipient_name ? `<div class="small">${t('deliverTo')} <strong>${esc(o.recipient_name)}</strong>, <a href="${esc(waLink(o.recipient_phone, t('waRecipient', { name: o.recipient_name, buyer: o.buyer_name, product: o.product_name })))}" target="_blank" rel="noopener">+237 ${esc(o.recipient_phone)}</a></div>` : ''}</div><span class="pill ${o.status === 'delivered' ? 'ok' : ''}">${t('s_' + o.status)}</span></div>
+      <div class="top"><div><strong>${esc(o.product_name)}</strong>${o.variant_label ? ` <span class="pill">${esc(o.variant_label)}</span>` : ''}<div class="small muted">${esc(o.buyer_name)}${isCmMobile(o.buyer_phone) ? '' : ' (' + t('abroad') + ')'} · ${esc(o.hood)} · <code>${esc(o.tracking_code)}</code></div>${o.recipient_name ? `<div class="small">${t('deliverTo')} <strong>${esc(o.recipient_name)}</strong>, <a href="${esc(waLink(o.recipient_phone, t('waRecipient', { name: o.recipient_name, buyer: o.buyer_name, product: o.product_name })))}" target="_blank" rel="noopener">+237 ${esc(o.recipient_phone)}</a></div>` : ''}</div><span class="pill ${o.status === 'delivered' ? 'ok' : ''}">${t('s_' + o.status)}</span></div>
       ${o.status !== 'cancelled' ? `<div class="steps">${STATUS.map((_, i) => `<div class="${i <= stepOf(o) ? 'done' : ''}"></div>`).join('')}</div>` : ''}
       <div class="small">${t('orderMoney', { dep: fmt(o.deposit), pay: PAY[o.pay_method], bal: fmt(o.price - o.discount - o.deposit) })}${o.discount ? ' · ' + t('discount') + ' ' + fmt(o.discount) : ''}${o.rider_name ? ' · ' + t('rider') + ' ' + esc(o.rider_name) : ''}</div>
       ${o.status === 'deposit_pending' ? `<div class="small muted">${t('expiresAt', { time: new Date(new Date(o.created_at).getTime() + 4 * 36e5).toLocaleTimeString(loc(), { hour: '2-digit', minute: '2-digit' }) })}</div>` : ''}
@@ -433,6 +449,7 @@ function pLabel(p, s) {
 const ZERO = { orders: 0, sales: 0, deposits: 0, cash: 0, cogs: 0, missing_cost: 0, rider_costs: 0, expenses: 0, profit: 0 };
 const sumRows = rows => (rows || []).reduce((a, r) => { const o = { ...a }; for (const k in ZERO) o[k] += r[k] || 0; return o; }, { ...ZERO });
 async function fin(from, to, bucket) { const { data, error } = await sb.rpc('my_finances', { p_from: from, p_to: to, p_bucket: bucket }); if (error) throw error; return data || []; }
+const numOrNull = v => v === '' || v == null ? null : Math.max(0, Math.round(+v));
 const PROD_CATS = ['fashion', 'beauty', 'phones', 'food', 'home', 'kids', 'other'];
 const EXP_CATS = ['stock', 'transport', 'packaging', 'data', 'rent', 'other'];
 
@@ -512,13 +529,13 @@ async function viewMoney() {
 }
 async function downloadCsv(from, to) {
   const q = s => '"' + String(s ?? '').replace(/"/g, '""') + '"';
-  const { data: os } = await sb.from('orders').select('delivered_at,tracking_code,product_name,price,discount,deposit,pay_method,unit_cost,rider_fare,rider_paid_by').eq('shop_id', me.shop.id).eq('status', 'delivered')
+  const { data: os } = await sb.from('orders').select('delivered_at,tracking_code,product_name,variant_label,price,discount,deposit,pay_method,unit_cost,rider_fare,rider_paid_by').eq('shop_id', me.shop.id).eq('status', 'delivered')
     .gte('delivered_at', from + 'T00:00:00+01:00').lt('delivered_at', addDays(to, 1) + 'T00:00:00+01:00').order('delivered_at');
   const { data: xs } = await sb.from('expenses').select('spent_on,category,amount,note').eq('shop_id', me.shop.id).gte('spent_on', from).lte('spent_on', to).order('spent_on');
   const rows = [[t('date'), t('csvType'), t('csvItem'), t('fSales'), t('fCogs'), t('fRiders'), t('fExpenses'), t('fProfit'), t('csvDetail')]];
   for (const o of os || []) {
     const sale = o.price - o.discount, cost = o.unit_cost || 0, rider = o.rider_paid_by === 'seller' ? (o.rider_fare || 0) : 0;
-    rows.push([new Date(o.delivered_at).toLocaleDateString('en-CA', { timeZone: 'Africa/Douala' }), t('csvSale'), o.product_name, sale, cost, rider, 0, sale - cost - rider, o.tracking_code + (o.unit_cost == null ? ' · ' + t('csvNoCost') : '')]);
+    rows.push([new Date(o.delivered_at).toLocaleDateString('en-CA', { timeZone: 'Africa/Douala' }), t('csvSale'), o.product_name + (o.variant_label ? ' (' + o.variant_label + ')' : ''), sale, cost, rider, 0, sale - cost - rider, o.tracking_code + (o.unit_cost == null ? ' · ' + t('csvNoCost') : '')]);
   }
   for (const x of xs || []) rows.push([x.spent_on, t('csvExpense'), t('cat_' + x.category), 0, 0, 0, x.amount, -x.amount, x.note || '']);
   const csv = '\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n');
@@ -588,6 +605,11 @@ function viewSettings() {
     <div class="grid2" style="gap:10px"><div><label for="st-city">${t('city')}</label><select id="st-city">${CITIES.map(c => `<option value="${c}" ${c === s.city ? 'selected' : ''}>${c === 'Other' ? t('otherCity') : c}</option>`).join('')}</select></div>
       <div><label for="st-hood">${t('hood')}</label><input id="st-hood" required value="${esc(s.hood)}"></div></div>
     <label for="st-dep">${t('depositPct')}</label>${depSelect('st-dep', s.deposit_percent)}<p class="small muted">${t('depositHelp')}</p>
+    <h3 style="margin-top:16px">${t('faresTitle')}</h3><p class="small muted">${t('faresHelp')}</p>
+    <div class="grid3" style="grid-template-columns:repeat(auto-fill,minmax(min(150px,100%),1fr));gap:10px">
+      <div><label for="st-fh">${t('fareHood')}</label><input id="st-fh" type="number" min="0" step="100" value="${s.fare_hood ?? ''}" placeholder="${t('optional')}"></div>
+      <div><label for="st-fc">${t('fareCity', { city: esc(s.city) })}</label><input id="st-fc" type="number" min="0" step="100" value="${s.fare_city ?? ''}" placeholder="${t('optional')}"></div>
+      <div><label for="st-fo">${t('fareOther')}</label><input id="st-fo" type="number" min="0" step="100" value="${s.fare_other ?? ''}" placeholder="${t('optional')}"></div></div>
     <label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input id="st-listed" type="checkbox" style="width:auto;min-height:0" ${s.listed !== false ? 'checked' : ''}>${t('listedLabel')}</label>
     <label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input id="st-lb" type="checkbox" style="width:auto;min-height:0" ${s.show_on_leaderboard ? 'checked' : ''}>${t('showLb')}</label>
     <p class="small muted">${t('handleFixed', { link: shopLink(s.handle) })}</p>
@@ -595,7 +617,7 @@ function viewSettings() {
   $('set').onsubmit = async e => {
     e.preventDefault();
     if (!isCmMobile($('st-phone').value)) { $('st-err').textContent = t('e_phone_cm'); return; }
-    const { error } = await sb.from('shops').update({ name: $('st-name').value.trim(), phone: $('st-phone').value.trim(), city: $('st-city').value, hood: $('st-hood').value.trim(), show_on_leaderboard: $('st-lb').checked, listed: $('st-listed').checked, deposit_percent: +$('st-dep').value }).eq('id', s.id);
+    const { error } = await sb.from('shops').update({ name: $('st-name').value.trim(), phone: $('st-phone').value.trim(), city: $('st-city').value, hood: $('st-hood').value.trim(), show_on_leaderboard: $('st-lb').checked, listed: $('st-listed').checked, fare_hood: numOrNull($('st-fh').value), fare_city: numOrNull($('st-fc').value), fare_other: numOrNull($('st-fo').value), deposit_percent: +$('st-dep').value }).eq('id', s.id);
     if (error) { $('st-err').textContent = errText(error); return; }
     route();
   };
@@ -604,7 +626,7 @@ function viewSettings() {
 /* ---------- buyer home (browse) ---------- */
 let H = null;
 function footer() {
-  return `<footer class="site"><div class="wrap"><a href="./">Bayam</a><a href="?sell">${t('startSelling')}</a><a href="?t=">${t('trackLink')}</a><button type="button" class="linkish" data-rules="1">${t('rules')}</button></div></footer>`;
+  return `<footer class="site"><div class="wrap"><a href="./">Bayam</a><a href="?sell">${t('startSelling')}</a><a href="?t=">${t('trackLink')}</a><a href="?fav">${t('favourites')}${favs().length ? ' (' + favs().length + ')' : ''}</a><a href="?gift">${t('giftLink')}</a><button type="button" class="linkish" data-rules="1">${t('rules')}</button></div></footer>`;
 }
 function prodCard(p) {
   return `<div class="card prod"><a class="prod-link" href="?p=${encodeURIComponent(p.id)}">${thumb(p)}
@@ -621,11 +643,12 @@ async function loadProducts(append) {
   $('h-grid').innerHTML = H.items.map(prodCard).join('') || `<div class="empty" style="grid-column:1/-1">${t('noResults')}<br><a href="?sell">${t('beFirst')}</a></div>`;
   $('h-more').hidden = !H.more;
 }
-async function renderHome() {
-  document.title = 'Bayam';
+async function renderHome(gift) {
+  document.title = gift ? t('giftTitle') + ' · Bayam' : 'Bayam';
   if (!H) { let city = ''; try { city = localStorage.getItem('bayam.city') || ''; } catch (e) {} H = { q: '', city, hood: '', cat: '', min: '', max: '', sort: 'recommended', items: [] }; }
   root.innerHTML = `<section class="hero"><div class="wrap">
-      <h1>${t('homeTitle')}</h1><p>${t('homeText')}</p>
+      <h1>${gift ? t('giftTitle') : t('homeTitle')}</h1><p>${gift ? t('giftText') : t('homeText')}</p>
+      ${gift ? `<ol class="small" style="opacity:.95;padding-left:20px;margin:0 0 6px">${['g1','g2','g3','g4'].map(k => `<li>${t(k)}</li>`).join('')}</ol>` : `<p class="small" style="margin:0"><a href="?gift" style="color:#fff;font-weight:700">${t('giftTeaser')}</a>${favs().length ? ` · <a href="?fav" style="color:#fff">${t('favourites')} (${favs().length})</a>` : ''}</p>`}
       <form class="search" id="h-search" role="search">
         <input id="h-q" type="search" placeholder="${t('searchPh')}" value="${esc(H.q)}" aria-label="${t('searchPh')}">
         <select id="h-city" aria-label="${t('city')}"><option value="">${t('allCities')}</option>${CITIES.filter(c => c !== 'Other').map(c => `<option ${H.city === c ? 'selected' : ''}>${c}</option>`).join('')}</select>
@@ -672,31 +695,139 @@ async function renderHome() {
 async function renderProduct(id) {
   const { data: p } = await sb.from('products').select('*').eq('id', id).maybeSingle();
   if (!p) { root.innerHTML = `<main class="wrap"><div class="empty">${t('productNotFound')}<br><a href="./">${t('backHome')}</a></div></main>${footer()}`; return; }
-  const [{ data: s }, { data: stats }, { data: more }] = await Promise.all([
+  const [{ data: s }, { data: stats }, { data: more }, { data: vs }] = await Promise.all([
     sb.from('shops').select('*').eq('id', p.shop_id).maybeSingle(),
     sb.rpc('shop_public_stats', { p_shop: p.shop_id }),
-    sb.from('products').select('*').eq('shop_id', p.shop_id).eq('active', true).neq('id', p.id).gt('stock', 0).order('created_at', { ascending: false }).limit(6)]);
+    sb.from('products').select('*').eq('shop_id', p.shop_id).eq('active', true).neq('id', p.id).gt('stock', 0).order('created_at', { ascending: false }).limit(6),
+    sb.from('product_variants').select('*').eq('product_id', p.id).eq('active', true).order('created_at')]);
   if (!s) { root.innerHTML = `<main class="wrap"><div class="empty">${t('productNotFound')}</div></main>`; return; }
   document.title = p.name + ' · ' + s.name;
-  const st = (stats && stats[0]) || {}, link = productLink(p.id);
+  const st = (stats && stats[0]) || {}, link = productLink(p.id), V = vs || [];
+  const sizes = [...new Set(V.map(v => v.size).filter(Boolean))], colors = [...new Set(V.map(v => v.color).filter(Boolean))];
+  const sel = { size: sizes.length === 1 ? sizes[0] : null, color: colors.length === 1 ? colors[0] : null };
   const shareText = `${p.name}, ${fmt(p.price)} · ${s.name}\n${link}`;
   root.innerHTML = `<main class="wrap">
     <p class="small"><a href="?s=${encodeURIComponent(s.handle)}">← ${esc(s.name)}</a></p>
     <div class="pdp">${thumb(p)}
-      <div><h1 style="font-size:clamp(26px,4vw,38px)">${esc(p.name)}</h1>
+      <div><div class="row" style="justify-content:space-between;align-items:flex-start;flex-wrap:nowrap"><h1 style="font-size:clamp(26px,4vw,38px)">${esc(p.name)}</h1>
+          <button class="ghost" id="pd-fav" aria-pressed="${isFav(p.id)}" aria-label="${t('favourite')}" style="flex:none;font-size:22px;padding:0 12px">${isFav(p.id) ? '♥' : '♡'}</button></div>
         <div class="price" style="font-size:26px;margin:8px 0">${fmt(p.price)}</div>
-        <p class="small muted">${p.active && p.stock ? t('depositFrom', { d: fmt(depOf(p.price, s.deposit_percent)) }) + ' · ' + t('inStockN', { n: p.stock }) : t('soldOut')} · ${esc(t('pc_' + (p.category || 'other')))}</p>
-        <button id="pd-buy" style="width:100%;margin:10px 0" ${p.active && p.stock ? '' : 'disabled'}>${t('order')}</button>
+        <p class="small muted" id="pd-meta"></p>
+        ${sizes.length ? `<label>${t('size')}</label><div class="chips" id="pd-sizes">${sizes.map(x => `<button type="button" data-size="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}
+        ${colors.length ? `<label>${t('colour')}</label><div class="chips" id="pd-colors">${colors.map(x => `<button type="button" data-color="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}
+        <button id="pd-buy" style="width:100%;margin:10px 0">${t('order')}</button>
+        <div id="pd-rs"></div>
         <div class="row"><a class="pill ok" style="min-height:44px;padding:0 16px;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(shareText)}">${t('shareWa')}</a><button class="ghost" id="pd-copy">${t('copyLink')}</button></div>
+        ${faresLine(s) ? `<p class="small" style="margin-top:12px">${faresLine(s)}</p>` : ''}
         <a class="shop-chip" style="margin-top:16px" href="?s=${encodeURIComponent(s.handle)}"><span class="avatar">${esc(s.name[0])}</span><span><strong>${esc(s.name)}</strong>${s.verified ? ` <span class="pill ok">${t('verified')}</span>` : ''}<br><span class="small muted">${st.reviews ? '★ ' + String(st.rating).replace('.', lang === 'fr' ? ',' : '.') + ' (' + st.reviews + ') · ' : ''}${esc(s.hood)}, ${esc(s.city)}</span></span></a>
         <p class="small" style="margin-top:14px">${t((s.deposit_percent || 20) >= 100 ? 'howPayFull' : 'howPayText', { pct: s.deposit_percent || 20 })}</p>
         <p class="small"><button type="button" class="linkish" id="pd-report">${t('reportShop')}</button></p>
       </div></div>
     ${(more || []).length ? `<h3 style="margin-top:26px">${t('moreFromShop')}</h3><div class="grid3 shop-prods">${more.map(m => prodCard({ ...m, shop_name: s.name, verified: s.verified, hood: s.hood })).join('')}</div>` : ''}
   </main>${footer()}`;
-  $('pd-buy').onclick = () => orderDialog(s, p);
+  const match = () => V.find(v => (v.size || null) === (sizes.length ? sel.size : null) && (v.color || null) === (colors.length ? sel.color : null));
+  const stockOf = (size, color) => V.filter(v => (size == null || v.size === size) && (color == null || v.color === color)).reduce((a, v) => a + v.stock, 0);
+  const update = () => {
+    root.querySelectorAll('[data-size]').forEach(b => { const on = b.dataset.size === sel.size; b.className = on ? 'sun' : 'ghost'; b.style.opacity = stockOf(b.dataset.size, sel.color) ? 1 : .45; });
+    root.querySelectorAll('[data-color]').forEach(b => { const on = b.dataset.color === sel.color; b.className = on ? 'sun' : 'ghost'; b.style.opacity = stockOf(sel.size, b.dataset.color) ? 1 : .45; });
+    const va = V.length ? match() : null, need = V.length && !va;
+    const left = !p.active ? 0 : V.length ? (va ? va.stock : stockOf(sel.size, sel.color)) : p.stock;
+    $('pd-meta').textContent = (left ? t('depositFrom', { d: fmt(depOf(p.price, s.deposit_percent)) }) + ' · ' + t('inStockN', { n: left }) : t('soldOut')) + ' · ' + t('pc_' + (p.category || 'other'));
+    const out = !p.active || (V.length ? (va && va.stock < 1) : p.stock < 1);
+    $('pd-buy').hidden = out; $('pd-buy').disabled = !!need; $('pd-buy').textContent = need ? t('pickFirst') : t('order');
+    $('pd-rs').innerHTML = out && p.active ? restockForm(p, va) : ''; if (out && p.active) bindRestock(p, va);
+  };
+  root.querySelectorAll('[data-size]').forEach(b => b.onclick = () => { sel.size = b.dataset.size; update(); });
+  root.querySelectorAll('[data-color]').forEach(b => b.onclick = () => { sel.color = b.dataset.color; update(); });
+  update();
+  $('pd-buy').onclick = () => orderDialog(s, p, V.length ? match() : null);
   $('pd-copy').onclick = e => copy(link, e.target);
   $('pd-report').onclick = () => reportDialog(s);
+  $('pd-fav').onclick = e => { const on = toggleFav(p.id); e.currentTarget.textContent = on ? '♥' : '♡'; e.currentTarget.setAttribute('aria-pressed', on); };
+}
+
+/* ---------- sizes & colours, restock, favourites, fares ---------- */
+const vLabel = v => [v.size, v.color].filter(Boolean).join(' · ');
+function faresLine(s) {
+  const parts = [];
+  if (s.fare_hood != null) parts.push(t('fareInHood', { hood: s.hood, fare: fmt(s.fare_hood) }));
+  if (s.fare_city != null) parts.push(t('fareInCity', { city: s.city, fare: fmt(s.fare_city) }));
+  if (s.fare_other != null) parts.push(t('fareElsewhere', { fare: fmt(s.fare_other) }));
+  return parts.length ? esc(t('deliveryBy') + ' ' + parts.join(' · ')) : '';
+}
+const favs = () => { try { return JSON.parse(localStorage.getItem('bayam.favs') || '[]'); } catch (e) { return []; } };
+const setFavs = a => { try { localStorage.setItem('bayam.favs', JSON.stringify(a.slice(0, 200))); } catch (e) {} };
+const isFav = id => favs().includes(id);
+const toggleFav = id => { const a = favs(); const i = a.indexOf(id); if (i >= 0) a.splice(i, 1); else a.unshift(id); setFavs(a); return i < 0; };
+
+async function variantDialog(p) {
+  const f = $('dlg-form');
+  const draw = async () => {
+    const { data: vs } = await sb.from('product_variants').select('*').eq('product_id', p.id).eq('active', true).order('created_at');
+    f.innerHTML = `<h3>${t('variantsTitle', { name: esc(p.name) })}</h3><p class="small muted">${t('variantsHelp')}</p>
+      <div class="lb">${(vs || []).map(v => `<div class="lb-row" style="grid-template-columns:minmax(0,1fr) 90px auto"><strong>${esc(vLabel(v))}</strong>
+        <input type="number" min="0" value="${v.stock}" data-vs="${v.id}" aria-label="${t('inStock')} ${esc(vLabel(v))}"><button type="button" class="ghost" data-vdel="${v.id}" aria-label="${t('remove')}" style="min-height:36px;padding:0 10px">×</button></div>`).join('') || `<p class="small muted">${t('noVariants')}</p>`}</div>
+      <h3 style="margin-top:14px">${t('quickAdd')}</h3>
+      <div class="grid2" style="gap:10px"><div><label for="v-sizes">${t('sizesLabel')}</label><input id="v-sizes" placeholder="S, M, L, XL"></div>
+        <div><label for="v-colors">${t('colorsLabel')}</label><input id="v-colors" placeholder="${t('colorsPh')}"></div></div>
+      <label for="v-stock">${t('stockEach')}</label><input id="v-stock" type="number" min="0" value="1">
+      <p class="err" id="v-err"></p>
+      <div class="row" style="justify-content:flex-end"><button type="button" class="ghost" id="v-x">${t('close')}</button><button type="button" id="v-add">${t('addCombos')}</button></div>`;
+    $('v-x').onclick = () => { $('dlg').close(); renderDashboard(); };
+    f.onchange = async e => { const id = e.target.dataset.vs; if (id) await sb.from('product_variants').update({ stock: Math.max(0, +e.target.value || 0) }).eq('id', id); };
+    f.onclick = async e => {
+      const b = e.target.closest('[data-vdel]'); if (b) { await sb.from('product_variants').update({ active: false }).eq('id', b.dataset.vdel); draw(); }
+    };
+    $('v-add').onclick = async () => {
+      const split = v => v.split(/[,;\/]+/).map(x => x.trim()).filter(Boolean);
+      const sizes = split($('v-sizes').value), colors = split($('v-colors').value), stock = Math.max(0, +$('v-stock').value || 0);
+      if (!sizes.length && !colors.length) { $('v-err').textContent = t('e_noCombos'); return; }
+      const rows = []; for (const sz of (sizes.length ? sizes : [null])) for (const c of (colors.length ? colors : [null])) rows.push({ product_id: p.id, size: sz, color: c, stock });
+      if (rows.length > 60) { $('v-err').textContent = t('e_tooManyCombos'); return; }
+      for (const r of rows) await sb.from('product_variants').insert(r);  // duplicates are refused by the database and skipped
+      draw();
+    };
+  };
+  f.onsubmit = e => e.preventDefault();
+  await draw(); $('dlg').showModal();
+}
+function waitingDialog(p) {
+  const f = $('dlg-form'), list = me.waiting[p.id] || [], vmap = Object.fromEntries((me.variants[p.id] || []).map(v => [v.id, v]));
+  f.innerHTML = `<h3>${t('waitingTitle', { name: esc(p.name) })}</h3><p class="small muted">${t('waitingHelp')}</p>
+    <div class="lb">${list.map(r => { const v = r.variant_id && vmap[r.variant_id]; const msg = t('waBack', { name: p.name + (v ? ' (' + vLabel(v) + ')' : ''), shop: me.shop.name, link: productLink(p.id) });
+      return `<div class="lb-row" style="grid-template-columns:minmax(0,1fr) auto"><div><strong>+${esc(waNumber(r.phone))}</strong>${v ? `<div class="small muted">${esc(vLabel(v))}</div>` : ''}</div>
+        <div class="row" style="gap:6px"><a class="pill ok" style="min-height:36px;padding:0 12px;text-decoration:none" target="_blank" rel="noopener" href="${esc(waLink(r.phone, msg))}" data-told="${r.id}">${t('tellOnWa')}</a></div></div>`; }).join('')}</div>
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" class="ghost" id="w-x">${t('close')}</button></div>`;
+  f.onclick = async e => { const a = e.target.closest('[data-told]'); if (a) { await sb.from('restock_requests').update({ notified_at: new Date().toISOString() }).eq('id', a.dataset.told); a.textContent = t('told'); } };
+  $('w-x').onclick = () => { $('dlg').close(); renderDashboard(); };
+  f.onsubmit = e => e.preventDefault();
+  $('dlg').showModal();
+}
+function restockForm(p, va) {
+  return `<form class="card" id="rs" style="margin-top:10px"><strong>${t('notifyTitle')}</strong><p class="small muted">${t('notifyHelp')}</p>
+    <div class="row"><input id="rs-phone" type="tel" required placeholder="6 77 00 00 00" style="flex:1;min-width:160px" aria-label="${t('yourPhone')}"><button type="submit">${t('notifyMe')}</button></div><p class="err" id="rs-err"></p></form>`;
+}
+function bindRestock(p, va) {
+  const fm = $('rs'); if (!fm) return;
+  fm.onsubmit = async e => {
+    e.preventDefault();
+    if (!isBuyerPhone($('rs-phone').value)) { $('rs-err').textContent = t('e_bad_phone'); return; }
+    const { error } = await sb.rpc('request_restock', { p_product: p.id, p_variant: va ? va.id : null, p_phone: $('rs-phone').value });
+    if (error) { $('rs-err').textContent = errText(error); return; }
+    fm.innerHTML = `<p class="small" style="margin:0">${t('notifyDone')}</p>`;
+  };
+}
+async function renderFavs() {
+  document.title = t('favourites') + ' · Bayam';
+  const ids = favs();
+  root.innerHTML = `<main class="wrap"><h2>${t('favourites')}</h2><p class="muted small">${t('favsHelp')}</p><div class="grid3 shop-prods" id="fv"><p class="muted">…</p></div></main>${footer()}`;
+  if (!ids.length) { $('fv').innerHTML = `<div class="empty" style="grid-column:1/-1">${t('noFavs')}<br><a href="./">${t('backHome')}</a></div>`; return; }
+  const { data: ps } = await sb.from('products').select('*').in('id', ids).eq('active', true);
+  const sids = [...new Set((ps || []).map(p => p.shop_id))];
+  const { data: ss } = sids.length ? await sb.from('shops').select('id,name,hood,verified').in('id', sids) : { data: [] };
+  const sm = Object.fromEntries((ss || []).map(x => [x.id, x]));
+  const order = Object.fromEntries(ids.map((id, i) => [id, i]));
+  $('fv').innerHTML = (ps || []).sort((a, b) => order[a.id] - order[b.id]).map(p => prodCard({ ...p, shop_name: sm[p.shop_id]?.name || '', verified: sm[p.shop_id]?.verified, hood: sm[p.shop_id]?.hood || '' })).join('') || `<div class="empty" style="grid-column:1/-1">${t('noFavs')}</div>`;
 }
 
 /* ---------- report + rules ---------- */
@@ -740,13 +871,15 @@ async function renderShop(handle) {
     sb.from('drops').select('*').eq('shop_id', s.id).gte('starts_at', new Date(Date.now() - 36e5).toISOString()).order('starts_at').limit(1)
   ]);
   const st = (stats && stats[0]) || {}, drop = drops && drops[0];
+  const pids = (prods || []).map(p => p.id); const hasVar = new Set();
+  if (pids.length) { const { data: vs } = await sb.from('product_variants').select('product_id').in('product_id', pids).eq('active', true); for (const v of vs || []) hasVar.add(v.product_id); }
   root.innerHTML = `<main class="wrap">
     <div class="shop-head"><div class="avatar">${esc(s.name[0])}</div><div><h2>${esc(s.name)}</h2>
       <div class="row small">${s.verified ? `<span class="pill ok">${t('verified')}</span>` : ''}${st.reviews ? `<span class="stars">★ ${String(st.rating).replace('.', lang === 'fr' ? ',' : '.')} (${st.reviews})</span>` : ''}<span class="muted">${esc(s.hood)}, ${esc(s.city)}</span>${st.streak >= 7 ? `<span class="pill sun">${t('hot')}</span>` : ''}</div></div></div>
     ${drop ? `<div class="drop-strip"><span><b>${esc(drop.name)}</b> · ${new Date(drop.starts_at).toLocaleString(loc(), { weekday: 'long', hour: '2-digit', minute: '2-digit' })}</span><button class="sun" id="remind" style="min-height:38px">${t('remindMe')}</button></div>` : ''}
     <div class="grid2 shop-grid">
       <div class="grid3 shop-prods">${(prods || []).map(p => `<div class="card prod"><a class="prod-link" href="?p=${encodeURIComponent(p.id)}">${thumb(p)}<strong>${esc(p.name)}</strong></a><div><div class="price">${fmt(p.price)}</div><span class="small muted">${p.stock ? t('depositFrom', { d: fmt(depOf(p.price, s.deposit_percent)) }) : t('soldOut')}</span></div>
-        <button ${p.stock ? '' : 'disabled'} data-buy="${p.id}">${t('order')}</button></div>`).join('') || `<div class="empty">${t('noProductsPublic')}</div>`}</div>
+        ${hasVar.has(p.id) || !p.stock ? `<a class="hdr-btn" style="justify-content:center;background:${p.stock ? 'var(--coral)' : 'var(--line)'};color:${p.stock ? '#fff' : 'var(--ink)'}" href="?p=${encodeURIComponent(p.id)}">${p.stock ? t('chooseSize') : t('notifyMe')}</a>` : `<button data-buy="${p.id}">${t('order')}</button>`}</div>`).join('') || `<div class="empty">${t('noProductsPublic')}</div>`}</div>
       <div class="card"><h3>${t('howPay')}</h3><p class="small">${t((s.deposit_percent || 20) >= 100 ? 'howPayFull' : 'howPayText', { pct: s.deposit_percent || 20 })}</p>
         <p class="small"><a href="?t=">${t('trackLink')}</a></p>
         <h3 style="margin-top:14px">${t('reviews')}</h3>${(revs || []).map(r => `<div class="review"><span class="stars">${'★'.repeat(r.rating)}</span> <strong>${esc(r.buyer_name)}</strong><div class="small">${esc(r.body || '')}</div></div>`).join('') || `<p class="small muted">${t('noReviews')}</p>`}
@@ -756,7 +889,7 @@ async function renderShop(handle) {
   if (drop) $('remind').onclick = async e => { e.target.disabled = true; let k = 'bayam.r.' + drop.id, done = false; try { done = !!localStorage.getItem(k); localStorage.setItem(k, '1'); } catch (x) {} if (!done) await sb.rpc('remind_drop', { p_drop: drop.id }); e.target.textContent = t('reminderSet'); };
   root.onclick = e => { const b = e.target.closest('[data-buy]'); if (b) orderDialog(s, prods.find(p => p.id === b.dataset.buy)); };
 }
-function orderDialog(s, p) {
+function orderDialog(s, p, va) {
   const f = $('dlg-form');
   f.innerHTML = `<h3>${t('orderTitle', { name: esc(p.name) })}</h3>
     <label for="o-name">${t('yourName')}</label><input id="o-name" required maxlength="60" autocomplete="name">
@@ -769,9 +902,11 @@ function orderDialog(s, p) {
     <label for="o-ref">${t('refCode')}</label><input id="o-ref" maxlength="20">
     <label>${t('payWith')}</label>
     <div class="pay-opts"><label><input type="radio" name="pay" value="mtn_momo" checked>MTN MoMo</label><label><input type="radio" name="pay" value="orange_money">Orange Money</label></div>
-    <div class="sum"><div><span>${esc(p.name)}</span><span>${fmt(p.price)}</span></div><div class="muted"><span>${t('depositNow', { pct: s.deposit_percent || 20 })}</span><span>≈ ${fmt(depOf(p.price, s.deposit_percent))}</span></div></div>
+    <div class="sum"><div><span>${esc(p.name)}${va ? ' · ' + esc(vLabel(va)) : ''}</span><span>${fmt(p.price)}</span></div><div class="muted"><span>${t('depositNow', { pct: s.deposit_percent || 20 })}</span><span>≈ ${fmt(depOf(p.price, s.deposit_percent))}</span></div></div>
+    ${faresLine(s) ? `<p class="small muted">${faresLine(s)}</p>` : ''}
     <p class="err" id="o-err"></p>
     <div class="row" style="justify-content:flex-end"><button type="button" class="ghost" id="o-x">${t('close')}</button><button type="submit" id="o-go">${t('placeOrder')}</button></div>`;
+  let giftMode = false; try { giftMode = sessionStorage.getItem('bayam.gift') === '1'; } catch (x) {}
   $('o-x').onclick = () => $('dlg').close();
   const syncRec = () => {
     const abroad = isBuyerPhone($('o-phone').value) && !isCmMobile($('o-phone').value);
@@ -781,6 +916,7 @@ function orderDialog(s, p) {
     $('o-rname').required = $('o-rphone').required = $('o-other').checked;
   };
   $('o-phone').oninput = syncRec; $('o-other').onchange = syncRec;
+  if (giftMode) { $('o-other').checked = true; syncRec(); }
   f.onsubmit = async e => {
     e.preventDefault(); $('o-err').textContent = '';
     if (!isBuyerPhone($('o-phone').value)) { $('o-err').textContent = t('e_bad_phone'); return; }
@@ -788,7 +924,7 @@ function orderDialog(s, p) {
     if (other && !isCmMobile($('o-rphone').value)) { $('o-err').textContent = t('e_bad_recipient'); return; }
     $('o-go').disabled = true;
     const pay = f.querySelector('input[name=pay]:checked').value;
-    const { data, error } = await sb.rpc('place_order', { p_product: p.id, p_buyer_name: $('o-name').value.trim(), p_buyer_phone: $('o-phone').value, p_hood: $('o-hood').value.trim(), p_pay: pay, p_ref: $('o-ref').value.trim() || null, p_recipient_name: other ? $('o-rname').value.trim() : null, p_recipient_phone: other ? $('o-rphone').value : null });
+    const { data, error } = await sb.rpc('place_order', { p_product: p.id, p_buyer_name: $('o-name').value.trim(), p_buyer_phone: $('o-phone').value, p_hood: $('o-hood').value.trim(), p_pay: pay, p_ref: $('o-ref').value.trim() || null, p_recipient_name: other ? $('o-rname').value.trim() : null, p_recipient_phone: other ? $('o-rphone').value : null, p_variant: va ? va.id : null });
     if (error) { $('o-go').disabled = false; $('o-err').textContent = errText(error); return; }
     const o = data[0], phone = $('o-phone').value;
     try { localStorage.setItem('bayam.phone', phone); } catch (x) {}
@@ -816,7 +952,7 @@ function renderTrack(code) {
     const { data, error } = await sb.rpc('track_order', { p_code: $('tr-code').value, p_phone: $('tr-phone').value });
     if (error || !data || !data.length) { $('tr-err').textContent = error ? errText(error) : t('e_order_not_found'); $('tr-out').innerHTML = ''; return; }
     const o = data[0], i = STATUS.indexOf(o.status);
-    $('tr-out').innerHTML = `<div class="card order"><div class="top"><div><strong>${esc(o.product_name)}</strong><div class="small muted"><a href="?s=${encodeURIComponent(o.shop_handle)}">${esc(o.shop_name)}</a></div></div><span class="pill ${o.status === 'delivered' ? 'ok' : ''}">${t('s_' + o.status)}</span></div>
+    $('tr-out').innerHTML = `<div class="card order"><div class="top"><div><strong>${esc(o.product_name)}</strong>${o.variant_label ? ` <span class="pill">${esc(o.variant_label)}</span>` : ''}<div class="small muted"><a href="?s=${encodeURIComponent(o.shop_handle)}">${esc(o.shop_name)}</a></div></div><span class="pill ${o.status === 'delivered' ? 'ok' : ''}">${t('s_' + o.status)}</span></div>
       ${o.status !== 'cancelled' ? `<div class="steps">${STATUS.map((_, k) => `<div class="${k <= i ? 'done' : ''}"></div>`).join('')}</div>` : ''}
       <div class="small">${t('trackMoney', { dep: fmt(o.deposit), bal: fmt(o.price - o.discount - o.deposit) })}${o.rider_name ? ' · ' + t('rider') + ' ' + esc(o.rider_name) : ''}</div></div>
       ${o.my_referral_code ? `<div class="card" style="margin-top:12px"><h3>${t('yourRef')}</h3><p class="small">${t('yourRefText')}</p><div class="link-box"><code>${esc(o.my_referral_code)}</code><button class="sun" id="tr-copy">${t('copy')}</button></div></div>` : ''}
