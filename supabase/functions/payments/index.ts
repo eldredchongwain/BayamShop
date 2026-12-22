@@ -1,12 +1,18 @@
-// Bayam plan payments: Pro / Premium by card (Stripe), MTN MoMo or Orange Money (Notch Pay).
+// Bayam plan payments: Pro / Premium by card, MTN MoMo or Orange Money.
+// Providers: Stripe (card, monthly auto-renew), Notch Pay (MTN / Orange prompt on the phone),
+// Flutterwave (hosted checkout: card and MTN / Orange, 1-12 months at once).
 //
 // Routes (all under https://<project>.supabase.co/functions/v1/payments):
 //   POST /checkout          signed-in seller: { action: 'start'|'check'|'cancel', plan, months, method, phone, payment_id }
 //   POST /stripe-webhook    Stripe events (signature checked with STRIPE_WEBHOOK_SECRET)
 //   POST /notchpay-webhook  Notch Pay events (signature checked with NOTCHPAY_HASH)
+//   POST /flutterwave-webhook Flutterwave events (verif-hash header checked with FLW_SECRET_HASH)
 //
 // Secrets (Supabase dashboard > Edge Functions > Secrets):
-//   STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, NOTCHPAY_PUBLIC_KEY, NOTCHPAY_HASH, SITE_URL (optional)
+//   STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, NOTCHPAY_PUBLIC_KEY, NOTCHPAY_HASH,
+//   FLW_SECRET_KEY, FLW_SECRET_HASH, SITE_URL (optional)
+//   MOBILE_PROVIDER = 'notchpay' | 'flutterwave' (optional: which one handles MTN / Orange when both are set)
+// Which provider is used: card -> Stripe if set, else Flutterwave. MTN / Orange -> Notch Pay if set, else Flutterwave.
 // SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase.
 // Prices come from the database (plan_price), never from the browser.
 
@@ -92,6 +98,40 @@ async function notch(path: string, body?: unknown, method = 'POST') {
   if (!r.ok) throw new Error(`notchpay: ${data?.message || r.status}`);
   return data;
 }
+async function flw(path: string, body?: unknown, method = 'POST') {
+  const r = await fetch(`https://api.flutterwave.com/v3/${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${env('FLW_SECRET_KEY')}`, 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok || data?.status === 'error') throw new Error(`flutterwave: ${data?.message || r.status}`);
+  return data;
+}
+export function providers() {
+  const has = (k: string) => !!env(k);
+  const mobilePref = env('MOBILE_PROVIDER');
+  const mobile = mobilePref === 'flutterwave' && has('FLW_SECRET_KEY') ? 'flutterwave'
+    : has('NOTCHPAY_PUBLIC_KEY') ? 'notchpay' : has('FLW_SECRET_KEY') ? 'flutterwave' : null;
+  const card = has('STRIPE_SECRET_KEY') ? 'stripe' : has('FLW_SECRET_KEY') ? 'flutterwave' : null;
+  return { card, mobile };
+}
+// Ask Flutterwave whether a payment really went through, with the right amount and currency.
+async function settleFlw(pay: { id: string; amount: number }) {
+  let data;
+  try { data = await flw(`transactions/verify_by_reference?tx_ref=${encodeURIComponent(pay.id)}`, undefined, 'GET'); }
+  catch (_e) { return 'pending'; }
+  const tx = data?.data || {};
+  const st = String(tx.status || '').toLowerCase();
+  if (st === 'successful' && String(tx.currency).toUpperCase() === 'XAF' && Number(tx.amount) >= pay.amount && tx.tx_ref === pay.id) {
+    await db(`payments?id=eq.${pay.id}`, { method: 'PATCH', body: JSON.stringify({ provider_ref: String(tx.id) }) });
+    await rpc('apply_payment', { p_payment: pay.id });
+    return 'paid';
+  }
+  if (st === 'failed' || st === 'cancelled') { await rpc('fail_payment', { p_payment: pay.id, p_error: st }); return 'failed'; }
+  return 'pending';
+}
+
 // Cameroonian mobile number -> +2376XXXXXXXX, or null
 export function cmPhone(raw: string) {
   let d = String(raw || '').replace(/\D/g, '');
@@ -129,11 +169,14 @@ async function checkout(req: Request) {
   if (action === 'check') {
     const [p] = await db(`payments?id=eq.${encodeURIComponent(b.payment_id || '')}&shop_id=eq.${shop.id}&select=*`);
     if (!p) return json({ error: 'payment_not_found' }, 404);
+    if (p.status === 'pending' && p.provider === 'flutterwave' && env('FLW_SECRET_KEY')) return json({ status: await settleFlw(p), plan: p.plan });
     if (p.status === 'pending' && p.provider === 'notchpay' && p.provider_ref && env('NOTCHPAY_PUBLIC_KEY')) {
-      try { return json({ status: await settleNotch(p.id, p.provider_ref) }); } catch (_e) { return json({ status: 'pending' }); }
+      try { return json({ status: await settleNotch(p.id, p.provider_ref), plan: p.plan }); } catch (_e) { return json({ status: 'pending' }); }
     }
-    return json({ status: p.status, plan_until: p.plan_until });
+    return json({ status: p.status, plan: p.plan, plan_until: p.plan_until });
   }
+
+  if (action === 'config') return json(providers());
 
   if (action === 'cancel') {
     if (!shop.stripe_subscription_id) return json({ error: 'no_subscription' }, 400);
@@ -151,8 +194,34 @@ async function checkout(req: Request) {
   const recent = await db(`payments?shop_id=eq.${shop.id}&status=eq.pending&created_at=gt.${new Date(Date.now() - 3600e3).toISOString()}&select=id`);
   if (recent.length >= 5) return json({ error: 'too_many_attempts' }, 429);
 
+  const P = providers();
+  const provider = method === 'card' ? P.card : P.mobile;
+  if (!provider) return json({ error: 'not_configured' }, 501);
+
+  if (provider === 'flutterwave') {
+    let phone = null;
+    if (method !== 'card') { phone = cmPhone(b.phone || shop.phone); if (!phone) return json({ error: 'bad_phone' }, 400); }
+    const amount = PRICES[plan] * months;
+    const [pay] = await db('payments', { method: 'POST', body: JSON.stringify({ shop_id: shop.id, plan, months, amount, method, provider: 'flutterwave', phone }) });
+    try {
+      const r = await flw('payments', {
+        tx_ref: pay.id, amount, currency: 'XAF',
+        payment_options: method === 'card' ? 'card' : 'mobilemoneyfranco',
+        redirect_url: `${SITE()}/?sell&paid=${pay.id}`,
+        customer: { email: user.email || `${shop.handle}@bayamshop.pages.dev`, name: shop.name, phonenumber: phone || undefined },
+        customizations: { title: 'Bayam', description: `Bayam ${plan === 'premium' ? 'Premium' : 'Pro'} · ${months} mois · ${shop.name}`.slice(0, 120) },
+        meta: { payment_id: pay.id, shop_id: shop.id, plan, months },
+      });
+      const link = r?.data?.link;
+      if (!link) throw new Error('flutterwave: no link');
+      return json({ payment_id: pay.id, url: link });
+    } catch (e) {
+      await rpc('fail_payment', { p_payment: pay.id, p_error: String((e as Error).message) });
+      return json({ error: 'provider_error' }, 502);
+    }
+  }
+
   if (method === 'card') {
-    if (!env('STRIPE_SECRET_KEY')) return json({ error: 'not_configured' }, 501);
     if (shop.auto_renew && shop.stripe_subscription_id) return json({ error: 'already_subscribed' }, 400);
     const amount = PRICES[plan]; // card = monthly, renews by itself
     const [pay] = await db('payments', { method: 'POST', body: JSON.stringify({ shop_id: shop.id, plan, months: 1, amount, method, provider: 'stripe' }) });
@@ -178,7 +247,6 @@ async function checkout(req: Request) {
   }
 
   // MTN MoMo / Orange Money through Notch Pay: a prompt pops up on the phone
-  if (!env('NOTCHPAY_PUBLIC_KEY')) return json({ error: 'not_configured' }, 501);
   const phone = cmPhone(b.phone || shop.phone);
   if (!phone) return json({ error: 'bad_phone' }, 400);
   const amount = PRICES[plan] * months;
@@ -239,6 +307,18 @@ async function notchWebhook(req: Request) {
   if (p && p.status === 'pending') await settleNotch(p.id, p.provider_ref || d.reference);
   return json({ received: true });
 }
+async function flwWebhook(req: Request) {
+  const body = await req.text();
+  // Flutterwave sends the secret hash you set in its dashboard in the verif-hash header.
+  if (!env('FLW_SECRET_HASH') || !sameHex(String(req.headers.get('verif-hash') || ''), env('FLW_SECRET_HASH'))) return json({ error: 'bad_signature' }, 400);
+  const ev = JSON.parse(body), d = ev.data || {};
+  const ref = d.tx_ref || ev.txRef;
+  if (ref && /^[0-9a-f-]{36}$/i.test(ref)) {
+    const [p] = await db(`payments?id=eq.${ref}&provider=eq.flutterwave&select=id,amount,status`);
+    if (p && p.status === 'pending') await settleFlw(p); // re-checked with Flutterwave, payload alone is not trusted
+  }
+  return json({ received: true });
+}
 const uuidOrNil = (s: string) => (/^[0-9a-f-]{36}$/i.test(String(s)) ? s : '00000000-0000-0000-0000-000000000000');
 
 export async function handler(req: Request): Promise<Response> {
@@ -248,6 +328,7 @@ export async function handler(req: Request): Promise<Response> {
   try {
     if (path.endsWith('/stripe-webhook')) return await stripeWebhook(req);
     if (path.endsWith('/notchpay-webhook')) return await notchWebhook(req);
+    if (path.endsWith('/flutterwave-webhook')) return await flwWebhook(req);
     if (path.endsWith('/checkout')) return await checkout(req);
     return json({ error: 'not_found' }, 404);
   } catch (e) {

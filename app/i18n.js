@@ -172,6 +172,8 @@ pe_already_subscribed:['You already pay by card every month.','Tu paies déjà p
 pe_provider_error:['The payment service didn’t answer. Try again in a moment.','Le service de paiement n’a pas répondu. Réessaie dans un instant.'],
 pe_not_signed_in:['Please sign in again.','Reconnecte-toi.'],
 pe_other:['Something went wrong. Try again.','Un problème est survenu. Réessaie.'],
+payCardFlw:['You’ll go to Flutterwave’s secure page to pay by card for the months you choose.','Tu iras sur la page sécurisée de Flutterwave pour payer par carte les mois choisis.'],
+payMobileFlw:['You’ll go to Flutterwave’s secure page, then approve the prompt on your phone.','Tu iras sur la page sécurisée de Flutterwave, puis tu valideras la demande sur ton téléphone.'],
 e_order_limit:['You can’t place more orders right now. Pay for your open order or try again later.','Tu ne peux pas passer d’autre commande pour le moment. Paie ta commande en cours ou réessaie plus tard.'],
 cr_expired:['Expired: deposit not confirmed in 4 hours','Expirée : acompte non confirmé en 4 heures'], cr_seller:['Cancelled','Annulée'], cr_blocked:['Cancelled: number blocked','Annulée : numéro bloqué'],
 revive:['Deposit arrived late? Restore','Acompte arrivé en retard ? Rétablir'],

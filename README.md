@@ -95,7 +95,12 @@ Server function `supabase/functions/payments` (deployed, JWT check off because i
 - Upgrading Pro → Premium turns unused Pro days into Premium days at half rate.
 - Until the keys below are set, the app saves a plan request instead (the manual flow above still works).
 
-Secrets to add in Supabase → Edge Functions → Secrets: `NOTCHPAY_PUBLIC_KEY`, `NOTCHPAY_HASH`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` (optional `SITE_URL`).
+- **Flutterwave** (hosted checkout): card and MTN / Orange, 1, 3, 6 or 12 months at once. Each payment is confirmed with `verify_by_reference` (status, amount and XAF currency) before the plan is extended.
+
+Which provider handles what: card → Stripe if its key is set, otherwise Flutterwave. MTN / Orange → Notch Pay if its key is set, otherwise Flutterwave (set `MOBILE_PROVIDER=flutterwave` to prefer Flutterwave when both are set). You can switch on just one provider: Flutterwave alone covers all three methods.
+
+Secrets to add in Supabase → Edge Functions → Secrets: `FLW_SECRET_KEY`, `FLW_SECRET_HASH`, `NOTCHPAY_PUBLIC_KEY`, `NOTCHPAY_HASH`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` (optional `MOBILE_PROVIDER`, `SITE_URL`). Only add the ones for the providers you use.
 Webhook URLs to register with each provider:
+- Flutterwave (Settings → Webhooks, with the same secret hash as `FLW_SECRET_HASH`): `https://tkgeuzmchtypmmpbyjkx.supabase.co/functions/v1/payments/flutterwave-webhook`
 - Notch Pay: `https://tkgeuzmchtypmmpbyjkx.supabase.co/functions/v1/payments/notchpay-webhook`
 - Stripe (events `checkout.session.completed`, `invoice.paid`, `customer.subscription.updated`, `customer.subscription.deleted`): `https://tkgeuzmchtypmmpbyjkx.supabase.co/functions/v1/payments/stripe-webhook`

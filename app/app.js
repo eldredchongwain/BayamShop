@@ -730,7 +730,9 @@ async function payCall(body) {
   try { return await error.context.json(); } catch (e) { return { error: 'network' }; }
 }
 const payErr = c => t('pe_' + c) !== 'pe_' + c ? t('pe_' + c) : t('pe_other');
-function payDialog(plan) {
+async function payDialog(plan) {
+  if (!me.payCfg) { const c = await payCall({ action: 'config' }); me.payCfg = c && !c.error ? c : { card: null, mobile: null }; }
+  const cfg = me.payCfg;
   const f = $('dlg-form'), price = { pro: 2500, premium: 5000 }[plan];
   const hasCard = me.shop.auto_renew && me.shop.stripe_subscription_id;
   f.innerHTML = `<h3>${t('payFor', { p: planName(plan) })}</h3>
@@ -739,14 +741,17 @@ function payDialog(plan) {
     <div id="pd-mm"><label for="pd-months">${t('payMonths')}</label><select id="pd-months">${[1, 3, 6, 12].map(m => `<option value="${m}">${t('monthsN', { n: m })} · ${fmt(price * m)}</option>`).join('')}</select>
       <label for="pd-phone">${t('payPhone')}</label><input id="pd-phone" type="tel" value="${esc(String(me.shop.phone || '').replace(/^\+?237/, ''))}" required>
       <p class="small muted">${t('payPhoneHelp')}</p></div>
-    <div id="pd-card" hidden><p class="small">${t('payCardHelp', { p: fmt(price) })}</p></div>
+    <div id="pd-card" hidden><p class="small">${cfg.card === 'flutterwave' ? t('payCardFlw') : t('payCardHelp', { p: fmt(price) })}</p></div>
+    <p class="small muted" id="pd-flw" hidden>${t('payMobileFlw')}</p>
     <div class="sum" style="margin-top:10px"><div class="total"><span>${t('total')}</span><span id="pd-total">${fmt(price)}</span></div></div>
     <p class="err" id="pd-err"></p>
     <div class="row" style="justify-content:flex-end"><button type="button" class="ghost" id="pd-x">${t('close')}</button><button type="submit" id="pd-go">${t('payNow')}</button></div>`;
   const sync = () => {
-    const m = f.querySelector('[name=pm]:checked').value, card = m === 'card';
-    $('pd-mm').hidden = card; $('pd-card').hidden = !card; $('pd-phone').required = !card;
-    $('pd-total').textContent = fmt(card ? price : price * +$('pd-months').value) + (card ? ' ' + t('perMonth') : '');
+    const m = f.querySelector('[name=pm]:checked').value, card = m === 'card', monthly = card && cfg.card !== 'flutterwave';
+    $('pd-mm').hidden = monthly; $('pd-card').hidden = !card; $('pd-phone').required = !card;
+    $('pd-phone').closest('div').querySelectorAll('#pd-phone, label[for=pd-phone], #pd-mm > p').forEach(el => el.hidden = card);
+    $('pd-flw').hidden = card || cfg.mobile !== 'flutterwave';
+    $('pd-total').textContent = fmt(monthly ? price : price * +$('pd-months').value) + (monthly ? ' ' + t('perMonth') : '');
   };
   f.onchange = sync; sync();
   $('pd-x').onclick = () => $('dlg').close();
@@ -755,7 +760,7 @@ function payDialog(plan) {
     const method = f.querySelector('[name=pm]:checked').value;
     if (method !== 'card' && !isCmMobile($('pd-phone').value)) { $('pd-err').textContent = t('e_phone_cm'); return; }
     $('pd-go').disabled = true; $('pd-err').textContent = '';
-    const r = await payCall({ action: 'start', plan, method, months: method === 'card' ? 1 : +$('pd-months').value, phone: $('pd-phone').value });
+    const r = await payCall({ action: 'start', plan, method, months: method === 'card' && cfg.card !== 'flutterwave' ? 1 : +$('pd-months').value, phone: $('pd-phone').value });
     if (r.error === 'not_configured') {
       await sb.rpc('request_plan', { p_plan: plan }); $('dlg').close(); await viewGrow();
       $('pl-msg').textContent = t('payNotReady', { p: planName(plan) }); return;
@@ -775,7 +780,7 @@ async function waitForPayment(id, method, plan) {
   while (Date.now() - started < 4 * 60e3) {
     await new Promise(r => setTimeout(r, 4000));
     const r = await payCall({ action: 'check', payment_id: id });
-    if (r.status === 'paid') { await refreshShop(); await renderDashboard(); show(`<strong>${t('payDone', { p: planName(plan || effPlan(me.shop)) })}</strong>`); return; }
+    if (r.status === 'paid') { await refreshShop(); await renderDashboard(); show(`<strong>${t('payDone', { p: planName(r.plan || plan || effPlan(me.shop)) })}</strong>`); return; }
     if (r.status === 'failed') { show(`<strong>${t('payFailed')}</strong><p class="small muted">${t('payFailedHelp')}</p>`); return; }
   }
   show(`<strong>${t('payStillPending')}</strong><p class="small muted">${t('payStillHelp')}</p>`);
