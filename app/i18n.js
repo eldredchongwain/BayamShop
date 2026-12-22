@@ -174,6 +174,9 @@ pe_not_signed_in:['Please sign in again.','Reconnecte-toi.'],
 pe_other:['Something went wrong. Try again.','Un problème est survenu. Réessaie.'],
 payCardFlw:['You’ll go to Flutterwave’s secure page to pay by card for the months you choose.','Tu iras sur la page sécurisée de Flutterwave pour payer par carte les mois choisis.'],
 payMobileFlw:['You’ll go to Flutterwave’s secure page, then approve the prompt on your phone.','Tu iras sur la page sécurisée de Flutterwave, puis tu valideras la demande sur ton téléphone.'],
+upgrade:['Upgrade','Améliorer'], seePlans:['See plans','Voir les formules'],
+upsellTitle:['Get more from your shop','Fais plus avec ta boutique'],
+upsellText:['Pro (2,500 FCFA) and Premium (5,000 FCFA a month): more products, full finances, and featured on the home page.','Pro (2 500 FCFA) et Premium (5 000 FCFA par mois) : plus de produits, toutes tes finances, et à la une sur l’accueil.'],
 e_order_limit:['You can’t place more orders right now. Pay for your open order or try again later.','Tu ne peux pas passer d’autre commande pour le moment. Paie ta commande en cours ou réessaie plus tard.'],
 cr_expired:['Expired: deposit not confirmed in 4 hours','Expirée : acompte non confirmé en 4 heures'], cr_seller:['Cancelled','Annulée'], cr_blocked:['Cancelled: number blocked','Annulée : numéro bloqué'],
 revive:['Deposit arrived late? Restore','Acompte arrivé en retard ? Rétablir'],
@@ -216,7 +219,7 @@ city:['City','Ville'], otherCity:['Other','Autre'], hood:['Neighbourhood','Quart
 
 verified:['Verified seller','Vendeur vérifié'], notVerified:['Not verified yet','Pas encore vérifié'], free:['Free','Gratuit'],
 soldWeek:['FCFA sold this week','FCFA vendus cette semaine'], openOrders:['open orders','commandes en cours'], streakDays:['day sales streak','jours de ventes d’affilée'],
-tab_products:['Products','Produits'], tab_cards:['Cards','Visuels'], tab_orders:['Orders','Commandes'], tab_money:['Finances','Finances'], tab_drops:['Drops','Drops'], tab_leader:['Leaderboard','Classement'], tab_grow:['Grow','Croissance'], tab_settings:['Settings','Réglages'],
+tab_products:['Products','Produits'], tab_cards:['Cards','Visuels'], tab_orders:['Orders','Commandes'], tab_money:['Finances','Finances'], tab_drops:['Drops','Drops'], tab_leader:['Leaderboard','Classement'], tab_grow:['Plans & grow','Formules'], tab_settings:['Settings','Réglages'],
 
 yourProducts:['Your products','Tes produits'],
 limitFree:['{n} of 10 products on the free plan','{n} produits sur 10 avec la formule gratuite'],

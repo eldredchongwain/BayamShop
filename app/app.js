@@ -176,7 +176,7 @@ function renderSignup() {
 }
 
 /* ---------- seller dashboard ---------- */
-const TABS = ['products','cards','orders','money','drops','leader','grow','settings'];
+const TABS = ['products','grow','orders','cards','money','drops','leader','settings'];
 async function load(what) {
   const id = me.shop.id;
   if (what.includes('products')) {
@@ -198,14 +198,15 @@ async function renderDashboard() {
   await load(['products','orders','drops','stats']);
   const s = me.shop, st = me.stats;
   root.innerHTML = `<section class="hero"><div class="wrap grid2" style="align-items:end">
-      <div><h1>${esc(s.name)}</h1><div class="row small" style="margin-top:8px">${s.verified ? `<span class="pill ok">${t('verified')}</span>` : `<span class="pill sun">${t('notVerified')}</span>`}<span>${esc(s.hood)}, ${esc(s.city)}</span><span class="pill${effPlan(s) === 'premium' ? ' sun' : ''}">${planName(effPlan(s))}</span></div></div>
+      <div><h1>${esc(s.name)}</h1><div class="row small" style="margin-top:8px">${s.verified ? `<span class="pill ok">${t('verified')}</span>` : `<span class="pill sun">${t('notVerified')}</span>`}<span>${esc(s.hood)}, ${esc(s.city)}</span><button type="button" id="plan-pill" class="pill${effPlan(s) === 'premium' ? ' sun' : ''}" style="border:0;cursor:pointer;min-height:30px;font:inherit;font-weight:700">${planName(effPlan(s))}${effPlan(s) === 'free' ? ' · ' + t('upgrade') + ' →' : ''}</button></div></div>
       <div><div class="stats"><div><b>${num(st.week_sales)}</b><span>${t('soldWeek')}</span></div><div><b>${st.open_orders}</b><span>${t('openOrders')}</span></div><div><b>${st.streak}</b><span>${t('streakDays')}</span></div></div>
       <div class="link-box"><code>${esc(shopLink(s.handle))}</code><button class="sun" id="copy-shop">${t('copy')}</button></div></div>
     </div></section>
     <nav class="tabs"><div class="wrap" role="tablist">${TABS.map(k => `<button role="tab" data-tab="${k}" aria-selected="${k === me.tab}">${t('tab_' + k)}${k === 'orders' && st.open_orders ? ` <span class="pill sun">${st.open_orders}</span>` : ''}</button>`).join('')}</div></nav>
     ${planBanner(s)}
     <main class="wrap" id="view"></main>`;
-  { const pb = $('plan-renew'); if (pb) pb.onclick = () => { me.tab = 'grow'; renderDashboard(); }; }
+  { const pb = $('plan-renew'); if (pb) pb.onclick = () => goPlans(); }
+  $('plan-pill').onclick = () => goPlans();
   { const qp = new URLSearchParams(location.search), pid = qp.get('paid');
     if (pid && !me.paidChecked) { me.paidChecked = true; history.replaceState(null, '', '?sell'); me.tab = 'grow'; setTimeout(() => waitForPayment(pid), 50); }
     if (qp.has('paycancel')) { history.replaceState(null, '', '?sell'); } }
@@ -225,7 +226,9 @@ async function resizeImage(file, max = 1200) {
 function viewProducts() {
   const v = $('view');
   const lim = { free: t('limitFree', { n: me.products.length }), pro: t('limitPro50', { n: me.products.length }), premium: t('limitPremium') }[effPlan(me.shop)];
-  v.innerHTML = `<div class="grid2">
+  v.innerHTML = `${effPlan(me.shop) === 'free' ? `<div class="card" style="margin-bottom:16px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;border:2px solid var(--sun)">
+      <span><strong>${t('upsellTitle')}</strong><br><span class="small muted">${t('upsellText')}</span></span><button type="button" class="sun" data-goplans="1">${t('seePlans')}</button></div>` : ''}
+  <div class="grid2">
     <div><h2>${t('yourProducts')}</h2><p class="muted small">${lim}</p>
       <div class="grid3">${me.products.map(p => `<div class="card prod">${thumb(p)}
         <div><strong>${esc(p.name)}</strong><div class="price">${fmt(p.price)}</div></div>
@@ -271,6 +274,7 @@ function viewProducts() {
   };
   v.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.goplans) return goPlans();
     if (b.dataset.card) { me.card.pid = b.dataset.card; me.tab = 'cards'; renderDashboard(); }
     if (b.dataset.var) variantDialog(me.products.find(p => p.id === b.dataset.var));
     if (b.dataset.wait) waitingDialog(me.products.find(p => p.id === b.dataset.wait));
@@ -691,13 +695,13 @@ const PLANS = [
 async function viewGrow() {
   const v = $('view');
   const { data } = await sb.from('referral_codes').select('code,uses').eq('shop_id', me.shop.id).order('uses', { ascending: false }).limit(20);
-  v.innerHTML = `<div class="grid2"><div class="card"><h3>${t('refTitle')}</h3><p class="small">${t('refText')}</p>
-      <div class="lb">${(data || []).map(r => `<div class="lb-row"><span class="n">${r.uses}</span><div><code>${esc(r.code)}</code><div class="small muted">${t('refUses', { n: r.uses })}</div></div><span></span></div>`).join('') || `<div class="empty small">${t('noRefs')}</div>`}</div></div>
-    </div>
-    <h2 style="margin-top:26px">${t('plansTitle')}</h2><p class="muted small">${t('plansTextPay')}</p>
+  v.innerHTML = `<h2 id="plans-h">${t('plansTitle')}</h2><p class="muted small">${t('plansTextPay')}</p>
     <div id="pay-status" aria-live="polite"></div>
     <div id="plans" class="grid3" style="grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr))"></div>
-    <p class="small muted" id="pl-msg" aria-live="polite"></p>`;
+    <p class="small muted" id="pl-msg" aria-live="polite"></p>
+    <div class="grid2" style="margin-top:26px"><div class="card"><h3>${t('refTitle')}</h3><p class="small">${t('refText')}</p>
+      <div class="lb">${(data || []).map(r => `<div class="lb-row"><span class="n">${r.uses}</span><div><code>${esc(r.code)}</code><div class="small muted">${t('refUses', { n: r.uses })}</div></div><span></span></div>`).join('') || `<div class="empty small">${t('noRefs')}</div>`}</div></div>
+    </div>`;
   const { data: reqs } = await sb.from('plan_requests').select('plan,created_at').eq('shop_id', me.shop.id).is('handled_at', null).order('created_at', { ascending: false }).limit(1);
   const cur = effPlan(me.shop), pending = reqs && reqs[0];
   const until = cur !== 'free' && me.shop.plan_until ? new Date(me.shop.plan_until).toLocaleDateString(loc(), { day: 'numeric', month: 'long', year: 'numeric' }) : '';
@@ -723,6 +727,7 @@ async function viewGrow() {
     await refreshShop(); viewGrow();
   };
 }
+async function goPlans() { me.tab = 'grow'; await renderDashboard(); const h = $('plans-h'); if (h) h.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 async function refreshShop() { const { data } = await sb.from('shops').select('*').eq('id', me.shop.id).single(); if (data) me.shop = data; }
 async function payCall(body) {
   const { data, error } = await sb.functions.invoke('payments/checkout', { body });
