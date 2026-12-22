@@ -203,10 +203,15 @@ async function renderDashboard() {
       <div class="link-box"><code>${esc(shopLink(s.handle))}</code><button class="sun" id="copy-shop">${t('copy')}</button></div></div>
     </div></section>
     <nav class="tabs"><div class="wrap" role="tablist">${TABS.map(k => `<button role="tab" data-tab="${k}" aria-selected="${k === me.tab}">${t('tab_' + k)}${k === 'orders' && st.open_orders ? ` <span class="pill sun">${st.open_orders}</span>` : ''}</button>`).join('')}</div></nav>
+    ${planBanner(s)}
     <main class="wrap" id="view"></main>`;
+  { const pb = $('plan-renew'); if (pb) pb.onclick = () => { me.tab = 'grow'; renderDashboard(); }; }
+  { const qp = new URLSearchParams(location.search), pid = qp.get('paid');
+    if (pid && !me.paidChecked) { me.paidChecked = true; history.replaceState(null, '', '?sell'); me.tab = 'grow'; setTimeout(() => waitForPayment(pid), 50); }
+    if (qp.has('paycancel')) { history.replaceState(null, '', '?sell'); } }
   $('copy-shop').onclick = e => copy(shopLink(s.handle), e.target);
   root.querySelector('nav.tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { me.tab = b.dataset.tab; renderDashboard(); } };
-  ({ products: viewProducts, cards: viewCards, orders: viewOrders, money: viewMoney, drops: viewDrops, leader: viewLeader, grow: viewGrow, settings: viewSettings })[me.tab]();
+  await ({ products: viewProducts, cards: viewCards, orders: viewOrders, money: viewMoney, drops: viewDrops, leader: viewLeader, grow: viewGrow, settings: viewSettings })[me.tab]();
 }
 
 /* products */
@@ -689,7 +694,8 @@ async function viewGrow() {
   v.innerHTML = `<div class="grid2"><div class="card"><h3>${t('refTitle')}</h3><p class="small">${t('refText')}</p>
       <div class="lb">${(data || []).map(r => `<div class="lb-row"><span class="n">${r.uses}</span><div><code>${esc(r.code)}</code><div class="small muted">${t('refUses', { n: r.uses })}</div></div><span></span></div>`).join('') || `<div class="empty small">${t('noRefs')}</div>`}</div></div>
     </div>
-    <h2 style="margin-top:26px">${t('plansTitle')}</h2><p class="muted small">${t('plansText')}</p>
+    <h2 style="margin-top:26px">${t('plansTitle')}</h2><p class="muted small">${t('plansTextPay')}</p>
+    <div id="pay-status" aria-live="polite"></div>
     <div id="plans" class="grid3" style="grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr))"></div>
     <p class="small muted" id="pl-msg" aria-live="polite"></p>`;
   const { data: reqs } = await sb.from('plan_requests').select('plan,created_at').eq('shop_id', me.shop.id).is('handled_at', null).order('created_at', { ascending: false }).limit(1);
@@ -699,16 +705,86 @@ async function viewGrow() {
       <div class="row" style="justify-content:space-between"><h3 style="margin:0">${planName(P.k)}</h3>${P.k === 'premium' ? `<span class="pill sun">${t('mostVisible')}</span>` : ''}</div>
       <div class="price" style="font-size:28px;margin:6px 0 0">${P.price ? fmt(P.price) : '0 FCFA'}</div><span class="small muted">${t('perMonth')}</span>
       <ul class="small" style="padding-left:18px;margin:12px 0;flex:1">${P.feats.map(f => `<li style="margin:4px 0">${t(f)}</li>`).join('')}</ul>
-      ${P.k === cur ? `<span class="pill ok" style="align-self:flex-start">${t('current')}${until ? ' · ' + t('until', { d: until }) : ''}</span>`
-        : P.k === 'free' ? '' : pending && pending.plan === P.k ? `<span class="pill sun" style="align-self:flex-start">${t('requestSent')}</span>`
+      ${P.k === cur ? `<span class="pill ok" style="align-self:flex-start;margin-bottom:8px">${t('current')}${until ? ' · ' + t('until', { d: until }) : ''}</span>` : ''}
+      ${P.k === 'free' ? '' : P.k === cur ? (me.shop.auto_renew ? '' : `<button data-plan="${P.k}" class="ghost">${t('extendPlan')}</button>`)
+        : (cur === 'premium' && P.k === 'pro') ? '' : pending && pending.plan === P.k && !me.payReady ? `<span class="pill sun" style="align-self:flex-start">${t('requestSent')}</span>`
         : `<button data-plan="${P.k}" class="${P.k === 'premium' ? '' : 'sun'}">${t('choosePlan', { p: planName(P.k) })}</button>`}</div>`).join('');
-  $('plans').onclick = async e => {
-    const b = e.target.closest('[data-plan]'); if (!b) return;
-    b.disabled = true;
-    const { error } = await sb.rpc('request_plan', { p_plan: b.dataset.plan });
-    if (error) { b.disabled = false; $('pl-msg').textContent = errText(error); return; }
-    viewGrow().then(() => { $('pl-msg').textContent = t('requestSentLong', { p: planName(b.dataset.plan) }); });
+  $('plans').onclick = e => { const b = e.target.closest('[data-plan]'); if (b) payDialog(b.dataset.plan); };
+  // card subscription + history
+  const { data: pays } = await sb.from('payments').select('plan,months,amount,method,status,created_at,paid_at').eq('shop_id', me.shop.id).order('created_at', { ascending: false }).limit(6);
+  $('pl-msg').insertAdjacentHTML('beforebegin', `${me.shop.auto_renew ? `<div class="card" style="margin-top:14px"><strong>${t('autoRenewOn', { p: planName(me.shop.plan) })}</strong><p class="small muted">${t('autoRenewHelp')}</p><button class="ghost" id="pl-cancel">${t('stopRenew')}</button></div>` : ''}
+    ${(pays || []).length ? `<h3 style="margin-top:18px">${t('payHistory')}</h3><div class="lb">${pays.map(p => `<div class="lb-row" style="grid-template-columns:minmax(0,1fr) auto"><div><strong>${planName(p.plan)} · ${t('monthsN', { n: p.months })}</strong><div class="small muted">${new Date(p.created_at).toLocaleDateString(loc(), { day: 'numeric', month: 'short', year: 'numeric' })} · ${t('pm_' + p.method)}</div></div>
+      <div style="text-align:right"><strong>${fmt(p.amount)}</strong><div><span class="pill ${p.status === 'paid' ? 'ok' : p.status === 'failed' ? '' : 'sun'}">${t('ps_' + p.status)}</span></div></div></div>`).join('')}</div>` : ''}`);
+  const pc = $('pl-cancel');
+  if (pc) pc.onclick = async () => {
+    if (!(await confirmBox(t('stopRenewConfirm')))) return;
+    const r = await payCall({ action: 'cancel' });
+    if (r.error) { $('pl-msg').textContent = payErr(r.error); return; }
+    await refreshShop(); viewGrow();
   };
+}
+async function refreshShop() { const { data } = await sb.from('shops').select('*').eq('id', me.shop.id).single(); if (data) me.shop = data; }
+async function payCall(body) {
+  const { data, error } = await sb.functions.invoke('payments/checkout', { body });
+  if (!error) return data || {};
+  try { return await error.context.json(); } catch (e) { return { error: 'network' }; }
+}
+const payErr = c => t('pe_' + c) !== 'pe_' + c ? t('pe_' + c) : t('pe_other');
+function payDialog(plan) {
+  const f = $('dlg-form'), price = { pro: 2500, premium: 5000 }[plan];
+  const hasCard = me.shop.auto_renew && me.shop.stripe_subscription_id;
+  f.innerHTML = `<h3>${t('payFor', { p: planName(plan) })}</h3>
+    <fieldset style="border:0;padding:0;margin:0"><legend class="small muted" style="margin-bottom:6px">${t('payWith')}</legend>
+      ${[['mtn', 'MTN MoMo'], ['orange', 'Orange Money'], ['card', t('pm_card')]].map(([k, n], i) => `<label style="display:flex;gap:10px;align-items:center;color:var(--ink);margin:6px 0"><input type="radio" name="pm" value="${k}" ${i === 0 ? 'checked' : ''} style="width:auto;min-height:0" ${k === 'card' && hasCard ? 'disabled' : ''}>${n}</label>`).join('')}</fieldset>
+    <div id="pd-mm"><label for="pd-months">${t('payMonths')}</label><select id="pd-months">${[1, 3, 6, 12].map(m => `<option value="${m}">${t('monthsN', { n: m })} · ${fmt(price * m)}</option>`).join('')}</select>
+      <label for="pd-phone">${t('payPhone')}</label><input id="pd-phone" type="tel" value="${esc(String(me.shop.phone || '').replace(/^\+?237/, ''))}" required>
+      <p class="small muted">${t('payPhoneHelp')}</p></div>
+    <div id="pd-card" hidden><p class="small">${t('payCardHelp', { p: fmt(price) })}</p></div>
+    <div class="sum" style="margin-top:10px"><div class="total"><span>${t('total')}</span><span id="pd-total">${fmt(price)}</span></div></div>
+    <p class="err" id="pd-err"></p>
+    <div class="row" style="justify-content:flex-end"><button type="button" class="ghost" id="pd-x">${t('close')}</button><button type="submit" id="pd-go">${t('payNow')}</button></div>`;
+  const sync = () => {
+    const m = f.querySelector('[name=pm]:checked').value, card = m === 'card';
+    $('pd-mm').hidden = card; $('pd-card').hidden = !card; $('pd-phone').required = !card;
+    $('pd-total').textContent = fmt(card ? price : price * +$('pd-months').value) + (card ? ' ' + t('perMonth') : '');
+  };
+  f.onchange = sync; sync();
+  $('pd-x').onclick = () => $('dlg').close();
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const method = f.querySelector('[name=pm]:checked').value;
+    if (method !== 'card' && !isCmMobile($('pd-phone').value)) { $('pd-err').textContent = t('e_phone_cm'); return; }
+    $('pd-go').disabled = true; $('pd-err').textContent = '';
+    const r = await payCall({ action: 'start', plan, method, months: method === 'card' ? 1 : +$('pd-months').value, phone: $('pd-phone').value });
+    if (r.error === 'not_configured') {
+      await sb.rpc('request_plan', { p_plan: plan }); $('dlg').close(); await viewGrow();
+      $('pl-msg').textContent = t('payNotReady', { p: planName(plan) }); return;
+    }
+    if (r.error) { $('pd-go').disabled = false; $('pd-err').textContent = payErr(r.error); return; }
+    if (r.url) { location.href = r.url; return; }
+    $('dlg').close(); waitForPayment(r.payment_id, method, plan);
+  };
+  $('dlg').showModal();
+}
+async function waitForPayment(id, method, plan) {
+  const box = () => $('pay-status');
+  if (!box()) { me.tab = 'grow'; await renderDashboard(); }
+  const show = (html, cls = '') => { const b = box(); if (b) b.innerHTML = `<div class="card ${cls}" style="margin:10px 0;border:2px solid var(--sun)">${html}</div>`; };
+  show(`<strong>${method === 'card' || !method ? t('payConfirming') : t('payApprove', { m: method === 'mtn' ? 'MTN MoMo' : 'Orange Money' })}</strong><p class="small muted">${t('payWaitHelp')}</p>`);
+  const started = Date.now();
+  while (Date.now() - started < 4 * 60e3) {
+    await new Promise(r => setTimeout(r, 4000));
+    const r = await payCall({ action: 'check', payment_id: id });
+    if (r.status === 'paid') { await refreshShop(); await renderDashboard(); show(`<strong>${t('payDone', { p: planName(plan || effPlan(me.shop)) })}</strong>`); return; }
+    if (r.status === 'failed') { show(`<strong>${t('payFailed')}</strong><p class="small muted">${t('payFailedHelp')}</p>`); return; }
+  }
+  show(`<strong>${t('payStillPending')}</strong><p class="small muted">${t('payStillHelp')}</p>`);
+}
+function planBanner(s) {
+  const p = effPlan(s); if (p === 'free' || !s.plan_until || s.auto_renew) return '';
+  const days = Math.ceil((new Date(s.plan_until) - new Date()) / 864e5); if (days > 5) return '';
+  return `<div class="wrap"><div class="card" style="margin-top:12px;border:2px solid var(--sun);display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+    <span>${t('planEnding', { p: planName(p), n: days })}</span><button class="sun" id="plan-renew">${t('renew')}</button></div></div>`;
 }
 
 /* settings */

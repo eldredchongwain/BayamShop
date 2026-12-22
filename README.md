@@ -83,3 +83,19 @@ A seller taps *Choose Pro / Premium* in the Grow tab. That saves a request in `p
 
 - Sellers type any whole-number deposit from 10% to 100% (quick buttons for 10, 20, 30, 50, 100). 10% is the minimum so fake orders still cost something.
 - The Finances tab has a *Cost of goods* box: one cost per product. Saving it also fills in past sales that had no cost. *Add them now* on the warning lets a seller set the cost of single sales (for example a size that cost more).
+
+## Paying for plans (card, MTN MoMo, Orange Money)
+
+Server function `supabase/functions/payments` (deployed, JWT check off because it checks sign-in and webhook signatures itself):
+
+- `POST /functions/v1/payments/checkout` from the app. Prices come from the server (Pro 2,500, Premium 5,000 FCFA a month).
+  - **MTN MoMo / Orange Money** via Notch Pay: 1, 3, 6 or 12 months paid at once; the seller approves a prompt on their phone.
+  - **Card** via Stripe Checkout: monthly subscription in XAF that renews by itself; the seller can stop it in the Grow tab.
+- `POST /functions/v1/payments/notchpay-webhook` and `/stripe-webhook`: signatures are checked, then the payment status is confirmed with the provider before the plan is extended (`apply_payment`, safe to repeat).
+- Upgrading Pro → Premium turns unused Pro days into Premium days at half rate.
+- Until the keys below are set, the app saves a plan request instead (the manual flow above still works).
+
+Secrets to add in Supabase → Edge Functions → Secrets: `NOTCHPAY_PUBLIC_KEY`, `NOTCHPAY_HASH`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` (optional `SITE_URL`).
+Webhook URLs to register with each provider:
+- Notch Pay: `https://tkgeuzmchtypmmpbyjkx.supabase.co/functions/v1/payments/notchpay-webhook`
+- Stripe (events `checkout.session.completed`, `invoice.paid`, `customer.subscription.updated`, `customer.subscription.deleted`): `https://tkgeuzmchtypmmpbyjkx.supabase.co/functions/v1/payments/stripe-webhook`

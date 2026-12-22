@@ -1,0 +1,259 @@
+// Bayam plan payments: Pro / Premium by card (Stripe), MTN MoMo or Orange Money (Notch Pay).
+//
+// Routes (all under https://<project>.supabase.co/functions/v1/payments):
+//   POST /checkout          signed-in seller: { action: 'start'|'check'|'cancel', plan, months, method, phone, payment_id }
+//   POST /stripe-webhook    Stripe events (signature checked with STRIPE_WEBHOOK_SECRET)
+//   POST /notchpay-webhook  Notch Pay events (signature checked with NOTCHPAY_HASH)
+//
+// Secrets (Supabase dashboard > Edge Functions > Secrets):
+//   STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, NOTCHPAY_PUBLIC_KEY, NOTCHPAY_HASH, SITE_URL (optional)
+// SUPABASE_URL, SUPABASE_ANON_KEY and SUPABASE_SERVICE_ROLE_KEY are provided by Supabase.
+// Prices come from the database (plan_price), never from the browser.
+
+// deno-lint-ignore no-explicit-any
+const g: any = globalThis;
+export const env = (k: string): string => (g.Deno ? g.Deno.env.get(k) : g.process?.env?.[k]) ?? '';
+const SITE = () => env('SITE_URL') || 'https://bayamshop.pages.dev';
+const PRICES: Record<string, number> = { pro: 2500, premium: 5000 };
+const MONTHS = [1, 3, 6, 12];
+
+const cors = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+
+// ---------- database (service role) ----------
+async function db(path: string, init: RequestInit = {}) {
+  const r = await fetch(`${env('SUPABASE_URL')}/rest/v1/${path}`, {
+    ...init,
+    headers: {
+      apikey: env('SUPABASE_SERVICE_ROLE_KEY'),
+      Authorization: `Bearer ${env('SUPABASE_SERVICE_ROLE_KEY')}`,
+      'Content-Type': 'application/json',
+      Prefer: 'return=representation',
+      ...(init.headers || {}),
+    },
+  });
+  const text = await r.text();
+  if (!r.ok) throw new Error(`db ${r.status}: ${text.slice(0, 200)}`);
+  return text ? JSON.parse(text) : null;
+}
+const rpc = (fn: string, args: unknown) => db(`rpc/${fn}`, { method: 'POST', body: JSON.stringify(args) });
+
+// ---------- signatures ----------
+const enc = new TextEncoder();
+async function hmacHex(secret: string, msg: string) {
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(msg));
+  return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+function sameHex(a: string, b: string) {
+  if (!a || !b || a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+// Stripe-Signature: t=...,v1=...,v1=...  signed payload = `${t}.${body}`
+export async function verifyStripe(body: string, header: string | null, secret: string, toleranceSec = 300, nowSec = Date.now() / 1000) {
+  if (!header || !secret) return false;
+  const parts = header.split(',').map((p) => p.split('='));
+  const t = parts.find(([k]) => k === 't')?.[1];
+  const v1s = parts.filter(([k]) => k === 'v1').map(([, v]) => v);
+  if (!t || !v1s.length || Math.abs(nowSec - Number(t)) > toleranceSec) return false;
+  const expected = await hmacHex(secret, `${t}.${body}`);
+  return v1s.some((v) => sameHex(v, expected));
+}
+export async function verifyNotch(body: string, header: string | null, secret: string) {
+  if (!header || !secret) return false;
+  return sameHex(header.trim().toLowerCase(), await hmacHex(secret, body));
+}
+
+// ---------- providers ----------
+async function stripe(path: string, params: Record<string, string> = {}, method = 'POST') {
+  const r = await fetch(`https://api.stripe.com/v1/${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${env('STRIPE_SECRET_KEY')}`, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: method === 'GET' ? undefined : new URLSearchParams(params).toString(),
+  });
+  const data = await r.json();
+  if (!r.ok) throw new Error(`stripe: ${data?.error?.message || r.status}`);
+  return data;
+}
+async function notch(path: string, body?: unknown, method = 'POST') {
+  const r = await fetch(`https://api.notchpay.co/${path}`, {
+    method,
+    headers: { Authorization: env('NOTCHPAY_PUBLIC_KEY'), 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`notchpay: ${data?.message || r.status}`);
+  return data;
+}
+// Cameroonian mobile number -> +2376XXXXXXXX, or null
+export function cmPhone(raw: string) {
+  let d = String(raw || '').replace(/\D/g, '');
+  if (d.startsWith('00237')) d = d.slice(5);
+  else if (d.startsWith('237')) d = d.slice(3);
+  return /^6\d{8}$/.test(d) ? '+237' + d : null;
+}
+// Notch Pay statuses: complete = paid; failed / canceled / expired = not paid
+const NOTCH_DONE = ['complete'], NOTCH_FAIL = ['failed', 'canceled', 'cancelled', 'expired', 'rejected'];
+
+async function settleNotch(paymentId: string, ref: string) {
+  const data = await notch(`payments/${encodeURIComponent(ref)}`, undefined, 'GET');
+  const st = String(data?.transaction?.status || '').toLowerCase();
+  if (NOTCH_DONE.includes(st)) { await rpc('apply_payment', { p_payment: paymentId }); return 'paid'; }
+  if (NOTCH_FAIL.includes(st)) { await rpc('fail_payment', { p_payment: paymentId, p_error: st }); return 'failed'; }
+  return 'pending';
+}
+
+// ---------- checkout (signed-in seller) ----------
+async function currentUser(req: Request) {
+  const auth = req.headers.get('authorization') || '';
+  if (!auth.startsWith('Bearer ')) return null;
+  const r = await fetch(`${env('SUPABASE_URL')}/auth/v1/user`, { headers: { apikey: env('SUPABASE_ANON_KEY'), Authorization: auth } });
+  return r.ok ? await r.json() : null;
+}
+
+async function checkout(req: Request) {
+  const user = await currentUser(req);
+  if (!user?.id) return json({ error: 'not_signed_in' }, 401);
+  const [shop] = await db(`shops?owner_id=eq.${user.id}&select=id,name,handle,phone,plan,plan_until,stripe_customer_id,stripe_subscription_id,auto_renew`);
+  if (!shop) return json({ error: 'no_shop' }, 400);
+  const b = await req.json().catch(() => ({}));
+  const action = b.action || 'start';
+
+  if (action === 'check') {
+    const [p] = await db(`payments?id=eq.${encodeURIComponent(b.payment_id || '')}&shop_id=eq.${shop.id}&select=*`);
+    if (!p) return json({ error: 'payment_not_found' }, 404);
+    if (p.status === 'pending' && p.provider === 'notchpay' && p.provider_ref && env('NOTCHPAY_PUBLIC_KEY')) {
+      try { return json({ status: await settleNotch(p.id, p.provider_ref) }); } catch (_e) { return json({ status: 'pending' }); }
+    }
+    return json({ status: p.status, plan_until: p.plan_until });
+  }
+
+  if (action === 'cancel') {
+    if (!shop.stripe_subscription_id) return json({ error: 'no_subscription' }, 400);
+    if (!env('STRIPE_SECRET_KEY')) return json({ error: 'not_configured' }, 501);
+    await stripe(`subscriptions/${shop.stripe_subscription_id}`, { cancel_at_period_end: 'true' });
+    await db(`shops?id=eq.${shop.id}`, { method: 'PATCH', body: JSON.stringify({ auto_renew: false }) });
+    return json({ ok: true });
+  }
+
+  // start
+  const plan = String(b.plan), method = String(b.method), months = Number(b.months) || 1;
+  if (!PRICES[plan]) return json({ error: 'bad_plan' }, 400);
+  if (!['card', 'mtn', 'orange'].includes(method)) return json({ error: 'bad_method' }, 400);
+  if (!MONTHS.includes(months)) return json({ error: 'bad_months' }, 400);
+  const recent = await db(`payments?shop_id=eq.${shop.id}&status=eq.pending&created_at=gt.${new Date(Date.now() - 3600e3).toISOString()}&select=id`);
+  if (recent.length >= 5) return json({ error: 'too_many_attempts' }, 429);
+
+  if (method === 'card') {
+    if (!env('STRIPE_SECRET_KEY')) return json({ error: 'not_configured' }, 501);
+    if (shop.auto_renew && shop.stripe_subscription_id) return json({ error: 'already_subscribed' }, 400);
+    const amount = PRICES[plan]; // card = monthly, renews by itself
+    const [pay] = await db('payments', { method: 'POST', body: JSON.stringify({ shop_id: shop.id, plan, months: 1, amount, method, provider: 'stripe' }) });
+    const name = plan === 'premium' ? 'Bayam Premium' : 'Bayam Pro';
+    const params: Record<string, string> = {
+      mode: 'subscription',
+      client_reference_id: pay.id,
+      'line_items[0][quantity]': '1',
+      'line_items[0][price_data][currency]': 'xaf', // zero-decimal: 2500 means 2,500 FCFA
+      'line_items[0][price_data][unit_amount]': String(amount),
+      'line_items[0][price_data][recurring][interval]': 'month',
+      'line_items[0][price_data][product_data][name]': name,
+      'metadata[payment_id]': pay.id, 'metadata[shop_id]': shop.id, 'metadata[plan]': plan,
+      'subscription_data[metadata][payment_id]': pay.id, 'subscription_data[metadata][shop_id]': shop.id, 'subscription_data[metadata][plan]': plan,
+      success_url: `${SITE()}/?sell&paid=${pay.id}`,
+      cancel_url: `${SITE()}/?sell&paycancel=1`,
+    };
+    if (shop.stripe_customer_id) params.customer = shop.stripe_customer_id;
+    else if (user.email) params.customer_email = user.email;
+    const s = await stripe('checkout/sessions', params);
+    await db(`payments?id=eq.${pay.id}`, { method: 'PATCH', body: JSON.stringify({ provider_ref: s.id }) });
+    return json({ payment_id: pay.id, url: s.url });
+  }
+
+  // MTN MoMo / Orange Money through Notch Pay: a prompt pops up on the phone
+  if (!env('NOTCHPAY_PUBLIC_KEY')) return json({ error: 'not_configured' }, 501);
+  const phone = cmPhone(b.phone || shop.phone);
+  if (!phone) return json({ error: 'bad_phone' }, 400);
+  const amount = PRICES[plan] * months;
+  const [pay] = await db('payments', { method: 'POST', body: JSON.stringify({ shop_id: shop.id, plan, months, amount, method, provider: 'notchpay', phone }) });
+  try {
+    const init = await notch('payments', {
+      amount, currency: 'XAF', reference: pay.id,
+      description: `Bayam ${plan === 'premium' ? 'Premium' : 'Pro'} · ${months} mois · ${shop.name}`.slice(0, 120),
+      customer: { name: shop.name, email: user.email || undefined, phone },
+      callback: `${SITE()}/?sell&paid=${pay.id}`,
+    });
+    const ref = init?.transaction?.reference;
+    if (!ref) throw new Error('notchpay: no reference');
+    await db(`payments?id=eq.${pay.id}`, { method: 'PATCH', body: JSON.stringify({ provider_ref: ref }) });
+    await notch(`payments/${encodeURIComponent(ref)}`, { channel: method === 'mtn' ? 'cm.mtn' : 'cm.orange', data: { phone } });
+    return json({ payment_id: pay.id, status: 'pending' });
+  } catch (e) {
+    await rpc('fail_payment', { p_payment: pay.id, p_error: String((e as Error).message) });
+    return json({ error: 'provider_error' }, 502);
+  }
+}
+
+// ---------- webhooks ----------
+const periodEnd = (sub: any) => sub?.current_period_end ?? sub?.items?.data?.[0]?.current_period_end ?? null;
+const iso = (sec: number | null) => (sec ? new Date(sec * 1000).toISOString() : null);
+
+async function stripeWebhook(req: Request) {
+  const body = await req.text();
+  if (!(await verifyStripe(body, req.headers.get('stripe-signature'), env('STRIPE_WEBHOOK_SECRET')))) return json({ error: 'bad_signature' }, 400);
+  const ev = JSON.parse(body), o = ev.data?.object || {};
+  if (ev.type === 'checkout.session.completed' && o.mode === 'subscription') {
+    const pid = o.metadata?.payment_id || o.client_reference_id;
+    if (pid && o.payment_status === 'paid') {
+      const sub = o.subscription ? await stripe(`subscriptions/${o.subscription}`, {}, 'GET') : null;
+      await rpc('apply_payment', { p_payment: pid, p_until: iso(periodEnd(sub)) });
+      if (o.metadata?.shop_id) {
+        await db(`shops?id=eq.${o.metadata.shop_id}`, { method: 'PATCH', body: JSON.stringify({ stripe_customer_id: o.customer, stripe_subscription_id: o.subscription, auto_renew: true }) });
+      }
+    }
+  } else if (ev.type === 'invoice.paid' && o.billing_reason === 'subscription_cycle') {
+    const subId = o.subscription ?? o.parent?.subscription_details?.subscription;
+    const end = o.lines?.data?.[0]?.period?.end ?? null;
+    if (subId) await rpc('record_card_renewal', { p_subscription: subId, p_invoice: o.id, p_amount: o.amount_paid, p_until: iso(end) });
+  } else if (ev.type === 'customer.subscription.deleted' || (ev.type === 'customer.subscription.updated' && o.cancel_at_period_end)) {
+    await db(`shops?stripe_subscription_id=eq.${o.id}`, { method: 'PATCH', body: JSON.stringify({ auto_renew: false }) });
+  }
+  return json({ received: true });
+}
+
+async function notchWebhook(req: Request) {
+  const body = await req.text();
+  if (!(await verifyNotch(body, req.headers.get('x-notch-signature'), env('NOTCHPAY_HASH')))) return json({ error: 'bad_signature' }, 400);
+  const ev = JSON.parse(body), d = ev.data || {};
+  const ourId = d.merchant_reference || d.trxref || d.reference;
+  // Find our payment by our id or Notch Pay's reference, then ask Notch Pay for the real status.
+  const rows = await db(`payments?or=(id.eq.${uuidOrNil(ourId)},provider_ref.eq.${encodeURIComponent('"' + String(d.reference || '-').replace(/["\\]/g, '') + '"')})&provider=eq.notchpay&select=id,provider_ref,status`);
+  const p = rows[0];
+  if (p && p.status === 'pending') await settleNotch(p.id, p.provider_ref || d.reference);
+  return json({ received: true });
+}
+const uuidOrNil = (s: string) => (/^[0-9a-f-]{36}$/i.test(String(s)) ? s : '00000000-0000-0000-0000-000000000000');
+
+export async function handler(req: Request): Promise<Response> {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  if (req.method !== 'POST') return json({ error: 'method' }, 405);
+  const path = new URL(req.url).pathname.replace(/\/+$/, '');
+  try {
+    if (path.endsWith('/stripe-webhook')) return await stripeWebhook(req);
+    if (path.endsWith('/notchpay-webhook')) return await notchWebhook(req);
+    if (path.endsWith('/checkout')) return await checkout(req);
+    return json({ error: 'not_found' }, 404);
+  } catch (e) {
+    console.error(e);
+    return json({ error: 'server_error' }, 500);
+  }
+}
+
+if (g.Deno) g.Deno.serve(handler);
