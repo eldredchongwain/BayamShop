@@ -350,6 +350,57 @@ function viewCards() {
       catch (e) { if (e.name !== 'AbortError') $('c-msg').textContent = t('e_card'); }
     };
   }
+  // QR poster for the stall
+  v.insertAdjacentHTML('beforeend', `<h2 style="margin-top:28px">${t('posterTitle')}</h2><p class="muted">${t('posterText')}</p>
+    <div class="maker"><canvas class="preview" id="pv" width="1240" height="1754" role="img" aria-label="${t('posterTitle')}" style="aspect-ratio:1240/1754"></canvas>
+    <div class="card"><label for="p-lang">${t('posterLang')}</label><select id="p-lang"><option value="both">Français + English</option><option value="fr">Français</option><option value="en">English</option></select>
+      <div class="row" style="margin-top:12px"><button id="p-dl" class="sun">${t('download')}</button><button id="p-print" class="ghost">${t('printPoster')}</button></div>
+      <p class="small muted" id="p-msg">${t('posterTip')}</p></div></div>`);
+  const drawP = () => drawPoster($('pv'), me.shop, $('p-lang').value);
+  drawP(); $('p-lang').onchange = drawP;
+  $('p-dl').onclick = () => $('pv').toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'bayam-affiche-' + me.shop.handle + '.png'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); $('p-msg').textContent = t('downloaded'); }, 'image/png');
+  $('p-print').onclick = () => {
+    const w = window.open('', '_blank'); if (!w) { $('p-msg').textContent = t('e_popup'); return; }
+    w.document.write(`<!doctype html><title>Bayam</title><style>@page{size:A4;margin:0}html,body{margin:0}img{width:100%;height:auto;display:block}</style><img src="${$('pv').toDataURL('image/png')}" onload="setTimeout(()=>print(),200)">`);
+    w.document.close();
+  };
+}
+async function drawPoster(cv, s, mode) {
+  const ctx = cv.getContext('2d'), W = cv.width, H = cv.height, link = shopLink(s.handle);
+  await document.fonts?.ready;
+  const L = (en, fr) => mode === 'fr' ? fr : mode === 'en' ? en : fr + ' · ' + en;
+  ctx.fillStyle = '#fff8f2'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#e9482c'; ctx.fillRect(0, 0, W, 360);
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+  ctx.font = '800 64px Sora, sans-serif'; ctx.fillText('Bayam', W / 2, 110);
+  let size = 120; ctx.font = `800 ${size}px Sora, sans-serif`;
+  while (ctx.measureText(s.name).width > W - 140 && size > 56) { size -= 6; ctx.font = `800 ${size}px Sora, sans-serif`; }
+  ctx.fillText(s.name, W / 2, 250);
+  ctx.font = '600 40px Inter, sans-serif'; ctx.globalAlpha = .92; ctx.fillText(`${s.hood}, ${s.city}`, W / 2, 315); ctx.globalAlpha = 1;
+  ctx.fillStyle = '#1d140e'; ctx.font = '800 72px Sora, sans-serif';
+  if (mode === 'both') { ctx.fillText('Scanne pour commander', W / 2, 470); ctx.font = '700 48px Sora, sans-serif'; ctx.fillStyle = '#6b5a4e'; ctx.fillText('Scan to order', W / 2, 540); }
+  else ctx.fillText(L('Scan to order', 'Scanne pour commander'), W / 2, 500);
+  // QR code
+  const qr = qrcode(0, 'M'); qr.addData(link); qr.make();
+  const n = qr.getModuleCount(), box = 760, cell = Math.floor(box / (n + 8)), real = cell * (n + 8), x0 = (W - real) / 2, y0 = 600;
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.roundRect(x0 - 10, y0 - 10, real + 20, real + 20, 28); ctx.fill();
+  ctx.strokeStyle = '#1d140e'; ctx.lineWidth = 6; ctx.stroke();
+  ctx.fillStyle = '#1d140e';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) ctx.fillRect(x0 + (c + 4) * cell, y0 + (r + 4) * cell, cell, cell);
+  let y = y0 + real + 90;
+  ctx.font = '700 40px Inter, sans-serif'; ctx.fillStyle = '#e9482c';
+  let lt = link.replace(/^https?:\/\//, ''), ls = 40;
+  while (ctx.measureText(lt).width > W - 120 && ls > 24) { ls -= 2; ctx.font = `700 ${ls}px Inter, sans-serif`; }
+  ctx.fillText(lt, W / 2, y);
+  y += 80; ctx.fillStyle = '#1d140e'; ctx.font = '600 38px Inter, sans-serif';
+  const pct = s.deposit_percent || 20;
+  const lines = mode === 'both'
+    ? [`Acompte ${pct} % par MoMo / Orange Money · livraison à moto`, `${pct}% deposit by MoMo / Orange Money · moto delivery`]
+    : [L(`${pct}% deposit by MoMo / Orange Money`, `Acompte ${pct} % par MoMo / Orange Money`), L('Moto delivery · track your order', 'Livraison à moto · suivi de commande')];
+  for (const ln of lines) { let fs = 38; ctx.font = `600 ${fs}px Inter, sans-serif`; while (ctx.measureText(ln).width > W - 120 && fs > 24) { fs -= 2; ctx.font = `600 ${fs}px Inter, sans-serif`; } ctx.fillText(ln, W / 2, y); y += 58; }
+  if (s.phone) { ctx.font = '700 40px Inter, sans-serif'; ctx.fillText('WhatsApp +' + waNumber(s.phone).replace(/^(237)(\d)(\d{2})(\d{2})(\d{2})(\d{2})$/, '$1 $2 $3 $4 $5 $6'), W / 2, y + 10); }
+  ctx.fillStyle = '#ffc21a'; ctx.fillRect(0, H - 40, W, 40);
+  ctx.textAlign = 'left';
 }
 
 /* orders */

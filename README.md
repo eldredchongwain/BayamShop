@@ -56,4 +56,5 @@ Project: **BayamShop** (`tkgeuzmchtypmmpbyjkx`, region eu-west-3 Paris).
 - **Tell me when it's back.** On a sold-out product or size, buyers leave their number. The seller sees *Waiting for restock: N* on the product and messages each buyer on WhatsApp in one tap.
 - **Favourites.** Buyers tap ♡ on a product; saved on their phone, listed at `?fav`.
 - **Delivery cost up front.** Sellers set fares in Settings (same neighbourhood / elsewhere in the city / other cities). Shown on the product page and in the order form.
+- **QR poster.** In the Cards tab, each seller can download or print an A4 poster with their shop's QR code (French, English or both). The QR code is made in the browser by `app/qrcode.js` (qrcode-generator, MIT licence, by Kazuhiko Arase).
 - **Send a gift home** (`?gift`). For people abroad ordering for family in Cameroon: 4 simple steps, and the order form opens with *Delivering to someone else* already ticked.
