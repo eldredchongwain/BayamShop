@@ -12,7 +12,14 @@ const CITIES = ['Douala','Yaoundé','Buea','Bamenda','Bafoussam','Limbe','Garoua
 const STATUS = ['deposit_pending','deposit_paid','packed','rider_booked','delivered'];
 const depOf = (price, pct) => Math.min(price, Math.ceil(price * (pct || 20) / 100 / 50) * 50);
 const DEP_OPTS = [10, 20, 30, 50, 100];
-const depSelect = (id, cur) => `<select id="${id}">${DEP_OPTS.map(n => `<option value="${n}" ${n === (cur || 20) ? 'selected' : ''}>${n === 100 ? t('depFull') : n + ' %'}</option>`).join('')}</select>`;
+const depSelect = (id, cur) => `<div class="row" style="gap:8px;flex-wrap:nowrap"><input id="${id}" type="number" inputmode="numeric" min="10" max="100" step="1" required value="${cur || 20}" style="max-width:120px"><span>%</span></div>
+  <div class="chips" style="margin-top:6px">${DEP_OPTS.map(n => `<button type="button" class="ghost" data-dep-for="${id}" data-dep="${n}" style="min-height:34px;padding:0 12px;font-size:14px">${n}%</button>`).join('')}</div>`;
+const depOk = v => Number.isInteger(+v) && +v >= 10 && +v <= 100;
+document.addEventListener('click', e => { const b = e.target.closest('[data-dep-for]'); if (b) { const i = document.getElementById(b.dataset.depFor); if (i) i.value = b.dataset.dep; } });
+/* plans */
+const effPlan = s => s && ['pro', 'premium'].includes(s.plan) && (!s.plan_until || new Date(s.plan_until) > new Date()) ? s.plan : 'free';
+const planName = p => p === 'premium' ? 'Premium' : p === 'pro' ? 'Pro' : t('free');
+const isPaid = () => effPlan(me.shop) !== 'free';
 const PAY = {mtn_momo:'MTN MoMo', orange_money:'Orange Money'};
 
 /* ---------- language ---------- */
@@ -37,7 +44,7 @@ $('l-en').onclick = () => setLang('en');
 
 function errText(e) {
   const m = (e && (e.message || e.error_description || e.code)) || String(e);
-  for (const k of ['pick_variant','need_recipient','bad_recipient','order_limit','free_plan_limit','sold_out','product_unavailable','bad_phone','order_not_found','not_delivered','bad_transition'])
+  for (const k of ['pro_plan_limit','drop_limit','pick_variant','need_recipient','bad_recipient','order_limit','free_plan_limit','sold_out','product_unavailable','bad_phone','order_not_found','not_delivered','bad_transition'])
     if (m.includes(k)) return t('e_' + k);
   if (e && e.code === '23505') return t('e_taken');
   if (m.includes('shops_phone_cm')) return t('e_phone_cm');
@@ -159,6 +166,7 @@ function renderSignup() {
     e.preventDefault(); $('su-err').textContent = '';
     if (!isCmMobile($('su-phone').value)) { $('su-err').textContent = t('e_phone_cm'); return; }
     $('su-go').disabled = true;
+    if (!depOk($('su-dep').value)) { $('su-err').textContent = t('e_dep'); return; }
     const row = { owner_id: session.user.id, name: $('su-name').value.trim(), handle: $('su-handle').value, phone: $('su-phone').value.trim(), city: $('su-city').value, hood: $('su-hood').value.trim(), deposit_percent: +$('su-dep').value };
     const { error } = await sb.from('shops').insert(row);
     $('su-go').disabled = false;
@@ -190,7 +198,7 @@ async function renderDashboard() {
   await load(['products','orders','drops','stats']);
   const s = me.shop, st = me.stats;
   root.innerHTML = `<section class="hero"><div class="wrap grid2" style="align-items:end">
-      <div><h1>${esc(s.name)}</h1><div class="row small" style="margin-top:8px">${s.verified ? `<span class="pill ok">${t('verified')}</span>` : `<span class="pill sun">${t('notVerified')}</span>`}<span>${esc(s.hood)}, ${esc(s.city)}</span><span class="pill">${s.plan === 'pro' ? 'Pro' : t('free')}</span></div></div>
+      <div><h1>${esc(s.name)}</h1><div class="row small" style="margin-top:8px">${s.verified ? `<span class="pill ok">${t('verified')}</span>` : `<span class="pill sun">${t('notVerified')}</span>`}<span>${esc(s.hood)}, ${esc(s.city)}</span><span class="pill${effPlan(s) === 'premium' ? ' sun' : ''}">${planName(effPlan(s))}</span></div></div>
       <div><div class="stats"><div><b>${num(st.week_sales)}</b><span>${t('soldWeek')}</span></div><div><b>${st.open_orders}</b><span>${t('openOrders')}</span></div><div><b>${st.streak}</b><span>${t('streakDays')}</span></div></div>
       <div class="link-box"><code>${esc(shopLink(s.handle))}</code><button class="sun" id="copy-shop">${t('copy')}</button></div></div>
     </div></section>
@@ -211,7 +219,7 @@ async function resizeImage(file, max = 1200) {
 }
 function viewProducts() {
   const v = $('view');
-  const lim = me.shop.plan === 'free' ? t('limitFree', { n: me.products.length }) : t('limitPro');
+  const lim = { free: t('limitFree', { n: me.products.length }), pro: t('limitPro50', { n: me.products.length }), premium: t('limitPremium') }[effPlan(me.shop)];
   v.innerHTML = `<div class="grid2">
     <div><h2>${t('yourProducts')}</h2><p class="muted small">${lim}</p>
       <div class="grid3">${me.products.map(p => `<div class="card prod">${thumb(p)}
@@ -506,12 +514,14 @@ const EXP_CATS = ['stock', 'transport', 'packaging', 'data', 'rent', 'other'];
 
 async function viewMoney() {
   const v = $('view');
+  if (!me.products) await load(['products']);
   me.money = me.money || { period: 'month', back: 0, hist: 'week' };
   const M = me.money, today = dlaToday();
   const cur0 = pShift(M.period, pStart(M.period, today), M.back);
   const from = cur0, to = M.back === 0 ? today : addDays(pShift(M.period, cur0, 1), -1);
   const pFrom = pShift(M.period, cur0, -1), pTo = addDays(cur0, -1);
-  const N = { week: 12, month: 12, quarter: 8, year: 5 }[M.hist];
+  if (!isPaid()) { if (!['week', 'month'].includes(M.period)) M.period = 'month'; if (!['week', 'month'].includes(M.hist)) M.hist = 'week'; }
+  const N = isPaid() ? { week: 12, month: 12, quarter: 8, year: 5 }[M.hist] : 3;
   const hFrom = pShift(M.hist, pStart(M.hist, today), -(N - 1));
   v.innerHTML = `<p class="muted">…</p>`;
   let cur, prev, hist, exps;
@@ -531,9 +541,9 @@ async function viewMoney() {
   v.innerHTML = `
     <div class="row" style="justify-content:space-between;align-items:flex-end">
       <div><h2>${t('tab_money')}</h2><p class="muted small">${t('moneyText')}</p></div>
-      <button class="ghost" id="m-csv">${t('downloadCsv')}</button></div>
+      <button class="ghost" id="m-csv" ${isPaid() ? '' : `title="${t('proOnly')}"`}>${t('downloadCsv')}${isPaid() ? '' : ' · Pro'}</button></div>
     <div class="row" style="margin:6px 0 16px" role="group" aria-label="${t('period')}">
-      ${['week','month','quarter','year'].map(p => `<button class="${M.period === p ? 'sun' : 'ghost'}" data-per="${p}">${t('per_' + p)}</button>`).join('')}
+      ${['week','month','quarter','year'].map(p => { const lock = !isPaid() && !['week','month'].includes(p); return `<button class="${M.period === p ? 'sun' : 'ghost'}" data-per="${p}" ${lock ? `data-lock="1" title="${t('proOnly')}"` : ''}>${t('per_' + p)}${lock ? ' · Pro' : ''}</button>`; }).join('')}
       <button class="ghost" data-back="${M.back ? 0 : -1}">${M.back ? t('backToCurrent') : t('previousOne')}</button>
     </div>
     <p class="small muted">${esc(periodName)}: ${D(from).toLocaleDateString(loc(), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })} – ${D(to).toLocaleDateString(loc(), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}</p>
@@ -542,33 +552,41 @@ async function viewMoney() {
       <div class="card"><span class="small muted">${t('fProfit')}</span><div class="price" style="font-size:26px;color:${cur.profit >= 0 ? 'var(--ink)' : '#b00020'}">${fmt(cur.profit)}</div>${chg(cur.profit, prev.profit)}<div class="small muted">${t('margin', { n: margin })}</div></div>
       <div class="card"><span class="small muted">${t('moneyIn')}</span><div class="small" style="margin-top:6px">${t('viaMomo')}: <strong>${fmt(cur.deposits)}</strong></div><div class="small">${t('viaCash')}: <strong>${fmt(cur.cash)}</strong></div></div>
     </div>
-    ${cur.missing_cost ? `<p class="small" style="background:light-dark(#fff2c8,#3a2f0c);padding:10px 12px;border-radius:12px;margin-top:12px">${t('missingCost', { n: cur.missing_cost })}</p>` : ''}
+    ${cur.missing_cost ? `<p class="small" style="background:light-dark(#fff2c8,#3a2f0c);padding:10px 12px;border-radius:12px;margin-top:12px">${t('missingCost', { n: cur.missing_cost })} <button type="button" class="linkish" id="m-fixcost" style="font-weight:700">${t('fixNow')}</button></p>` : ''}
     <div class="grid2" style="margin-top:18px">
       <div class="card"><h3>${t('whereMoneyWent')}</h3>
         <div class="lb">${brk.map(([l, val, c]) => `<div><div class="row small" style="justify-content:space-between"><span>${l}</span><strong>${val < 0 ? '−' : ''}${fmt(Math.abs(val))}</strong></div><div class="bar" style="height:10px"><i style="width:${Math.min(100, Math.abs(val) / maxB * 100)}%;background:${c}"></i></div></div>`).join('')}</div></div>
       <div class="card"><div class="row" style="justify-content:space-between"><h3>${t('history')}</h3>
-          <select id="m-hist" style="width:auto">${['week','month','quarter','year'].map(h => `<option value="${h}" ${M.hist === h ? 'selected' : ''}>${t('hist_' + h)}</option>`).join('')}</select></div>
+          <select id="m-hist" style="width:auto">${(isPaid() ? ['week','month','quarter','year'] : ['week','month']).map(h => `<option value="${h}" ${M.hist === h ? 'selected' : ''}>${t('hist_' + h)}</option>`).join('')}</select></div>
         <div class="row small muted" style="gap:14px;margin-bottom:6px"><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--mute);margin-right:4px"></i>${t('fSales')}</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--coral);margin-right:4px"></i>${t('fProfit')}</span></div>
         <div class="lb">${buckets.slice().reverse().map(r => `<div class="small"><div class="row" style="justify-content:space-between"><span>${esc(pLabel(M.hist, r.b))}</span><span>${fmt(r.sales)} · <strong style="color:${r.profit < 0 ? '#b00020' : 'var(--ink)'}">${fmt(r.profit)}</strong></span></div>
           <div class="bar" style="height:6px"><i style="width:${r.sales / hMax * 100}%;background:var(--mute)"></i></div><div class="bar" style="height:6px;margin-top:2px;background:transparent"><i style="width:${Math.abs(r.profit) / hMax * 100}%;background:${r.profit < 0 ? '#b00020' : 'var(--coral)'}"></i></div></div>`).join('')}</div></div>
     </div>
+    <div class="card" style="margin-top:18px"><h3>${t('cogsTitle')}</h3><p class="small muted">${t('cogsHelp')}</p>
+      <div class="lb" id="m-cogs">${me.products.length ? me.products.map(p => `<div class="lb-row" style="grid-template-columns:minmax(0,1fr) 130px"><div><strong>${esc(p.name)}</strong><div class="small muted">${t('sellsFor', { p: fmt(p.price) })}${p.cost_price != null && p.price ? ' · ' + t('marginEach', { m: fmt(p.price - p.cost_price) }) : ''}</div></div>
+        <input type="number" min="0" step="50" value="${p.cost_price ?? ''}" placeholder="${t('costPh')}" data-cogs="${p.id}" aria-label="${t('costPrice')} ${esc(p.name)}"></div>`).join('') : `<p class="small muted">${t('noProducts')}</p>`}</div>
+      <p class="small muted" id="m-cogs-msg" aria-live="polite"></p></div>
     <div class="grid2" style="margin-top:18px">
       <form class="card" id="ex"><h3>${t('addExpense')}</h3>
         <div class="grid2" style="gap:10px"><div><label for="ex-amt">${t('amountF')}</label><input id="ex-amt" type="number" min="1" step="50" required></div>
           <div><label for="ex-date">${t('date')}</label><input id="ex-date" type="date" required value="${today}" max="${today}"></div></div>
-        <label for="ex-cat">${t('category')}</label><select id="ex-cat">${EXP_CATS.map(c => `<option value="${c}">${t('cat_' + c)}</option>`).join('')}</select>
+        <label for="ex-cat">${t('category')}</label><select id="ex-cat">${EXP_CATS.filter(c => c !== 'stock').map(c => `<option value="${c}">${t('cat_' + c)}</option>`).join('')}</select>
+        <p class="small muted">${t('noStockExpense')}</p>
         <label for="ex-note">${t('note')}</label><input id="ex-note" maxlength="120" placeholder="${t('optional')}">
         <p class="small muted">${t('stockNote')}</p>
         <p class="err" id="ex-err"></p><button type="submit">${t('addExpense')}</button></form>
       <div class="card"><h3>${t('expensesIn', { p: esc(periodName) })}</h3>
         <div class="lb">${(exps || []).map(x => `<div class="lb-row"><span class="n" style="font-size:13px">${esc(D(x.spent_on).toLocaleDateString(loc(), { day: 'numeric', month: 'short', timeZone: 'UTC' }))}</span><div><strong>${esc(t('cat_' + x.category))}</strong>${x.note ? `<div class="small muted">${esc(x.note)}</div>` : ''}</div><div class="row" style="gap:6px"><strong>${fmt(x.amount)}</strong><button class="ghost" data-delx="${x.id}" aria-label="${t('remove')}" style="min-height:36px;padding:0 10px">×</button></div></div>`).join('') || `<div class="empty small">${t('noExpenses')}</div>`}</div></div>
     </div>`;
+  v.onchange = e => { if (e.target.dataset.cogs) saveCogs(e.target); };
   v.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.lock || (b.id === 'm-csv' && !isPaid())) { alertBox(t('proOnlyLong')); return; }
     if (b.dataset.per) { M.period = b.dataset.per; M.back = 0; viewMoney(); }
     if (b.dataset.back) { M.back = +b.dataset.back; viewMoney(); }
     if (b.dataset.delx) { if (!(await confirmBox(t('deleteExpense')))) return; await sb.from('expenses').delete().eq('id', b.dataset.delx); viewMoney(); }
     if (b.id === 'm-csv') downloadCsv(from, to);
+    if (b.id === 'm-fixcost') return fixCostDialog(from, to);
   };
   $('m-hist').onchange = e => { M.hist = e.target.value; viewMoney(); };
   $('ex').onsubmit = async e => {
@@ -630,21 +648,67 @@ async function viewLeader() {
       <span class="pill ${st.streak >= 7 ? 'ok' : ''}">${st.streak >= 7 ? t('hotEarned') : t('hotLeft', { n: 7 - st.streak })}</span></div></div>`;
 }
 
+async function saveCogs(inp) {
+  const id = inp.dataset.cogs, val = inp.value === '' ? null : Math.max(0, Math.round(+inp.value));
+  const { data, error } = await sb.rpc('set_product_cost', { p_product: id, p_cost: val, p_fill_past: true });
+  if (error) { $('m-cogs-msg').textContent = errText(error); return; }
+  const p = me.products.find(x => x.id === id); if (p) p.cost_price = val;
+  $('m-cogs-msg').textContent = data ? t('costSavedPast', { n: data }) : t('saved');
+  if (data) setTimeout(() => renderDashboard(), 900);
+}
+async function fixCostDialog(from, to) {
+  const f = $('dlg-form');
+  const { data: os } = await sb.from('orders').select('id,tracking_code,product_name,variant_label,price,discount,delivered_at').eq('shop_id', me.shop.id).eq('status', 'delivered').is('unit_cost', null)
+    .gte('delivered_at', from + 'T00:00:00+01:00').lte('delivered_at', to + 'T23:59:59+01:00').order('delivered_at', { ascending: false }).limit(100);
+  f.innerHTML = `<h3>${t('fixCostTitle')}</h3><p class="small muted">${t('fixCostHelp')}</p>
+    <div class="lb">${(os || []).map(o => `<div class="lb-row" style="grid-template-columns:minmax(0,1fr) 120px"><div><strong>${esc(o.product_name)}</strong>${o.variant_label ? ` <span class="pill">${esc(o.variant_label)}</span>` : ''}<div class="small muted">${esc(o.tracking_code)} · ${fmt(o.price - o.discount)}</div></div>
+      <input type="number" min="0" step="50" placeholder="${t('costPh')}" data-ocost="${o.id}" aria-label="${t('costPrice')} ${esc(o.tracking_code)}"></div>`).join('') || `<p class="small muted">${t('allCostsIn')}</p>`}</div>
+    <p class="err" id="fc-err"></p>
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" class="ghost" id="fc-x">${t('close')}</button><button type="submit">${t('save')}</button></div>`;
+  $('fc-x').onclick = () => $('dlg').close();
+  f.onsubmit = async e => {
+    e.preventDefault();
+    for (const i of f.querySelectorAll('[data-ocost]')) {
+      if (i.value === '') continue;
+      const { error } = await sb.rpc('set_order_cost', { p_order: i.dataset.ocost, p_cost: Math.max(0, Math.round(+i.value)) });
+      if (error) { $('fc-err').textContent = errText(error); return; }
+    }
+    $('dlg').close(); renderDashboard();
+  };
+  $('dlg').showModal();
+}
+const PLANS = [
+  { k: 'free', price: 0, feats: ['pf_products10', 'pf_cards', 'pf_orders', 'pf_fin_basic', 'pf_listed', 'pf_drop1'] },
+  { k: 'pro', price: 2500, feats: ['pf_products50', 'pf_fin_full', 'pf_csv', 'pf_boost', 'pf_drop3', 'pf_badge_pro'] },
+  { k: 'premium', price: 5000, feats: ['pf_unlimited', 'pf_all_pro', 'pf_featured', 'pf_top', 'pf_gift', 'pf_drop10', 'pf_support'] }];
+
 /* grow: referrals + plan */
 async function viewGrow() {
   const v = $('view');
   const { data } = await sb.from('referral_codes').select('code,uses').eq('shop_id', me.shop.id).order('uses', { ascending: false }).limit(20);
   v.innerHTML = `<div class="grid2"><div class="card"><h3>${t('refTitle')}</h3><p class="small">${t('refText')}</p>
       <div class="lb">${(data || []).map(r => `<div class="lb-row"><span class="n">${r.uses}</span><div><code>${esc(r.code)}</code><div class="small muted">${t('refUses', { n: r.uses })}</div></div><span></span></div>`).join('') || `<div class="empty small">${t('noRefs')}</div>`}</div></div>
-    <div class="card"><h3>${t('planTitle')}</h3>
-      <label for="g-sales">${t('monthlySales')}</label><input id="g-sales" type="number" min="0" step="5000" value="120000">
-      <div class="grid2" style="gap:10px;margin-top:10px" id="plans"></div>
-      <p class="small muted">${t('planText')}</p></div></div>`;
-  const draw = () => {
-    const s = Math.max(0, +$('g-sales').value || 0), free = s * 0.03, pro = 2500;
-    $('plans').innerHTML = [[t('free'), 'free', free], ['Pro', 'pro', pro]].map(([n, k, c]) => `<div class="card" style="${c === Math.min(free, pro) ? 'border:2px solid var(--coral)' : ''}"><span class="small muted">${n}</span><div class="price">${fmt(c)}</div><span class="small">${t('perMonth')}</span>${me.shop.plan === k ? `<div><span class="pill ok">${t('current')}</span></div>` : ''}</div>`).join('');
+    </div>
+    <h2 style="margin-top:26px">${t('plansTitle')}</h2><p class="muted small">${t('plansText')}</p>
+    <div id="plans" class="grid3" style="grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr))"></div>
+    <p class="small muted" id="pl-msg" aria-live="polite"></p>`;
+  const { data: reqs } = await sb.from('plan_requests').select('plan,created_at').eq('shop_id', me.shop.id).is('handled_at', null).order('created_at', { ascending: false }).limit(1);
+  const cur = effPlan(me.shop), pending = reqs && reqs[0];
+  const until = cur !== 'free' && me.shop.plan_until ? new Date(me.shop.plan_until).toLocaleDateString(loc(), { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+  $('plans').innerHTML = PLANS.map(P => `<div class="card" style="${P.k === 'premium' ? 'border:2px solid var(--coral)' : P.k === cur ? 'border:2px solid var(--ok)' : ''};display:flex;flex-direction:column">
+      <div class="row" style="justify-content:space-between"><h3 style="margin:0">${planName(P.k)}</h3>${P.k === 'premium' ? `<span class="pill sun">${t('mostVisible')}</span>` : ''}</div>
+      <div class="price" style="font-size:28px;margin:6px 0 0">${P.price ? fmt(P.price) : '0 FCFA'}</div><span class="small muted">${t('perMonth')}</span>
+      <ul class="small" style="padding-left:18px;margin:12px 0;flex:1">${P.feats.map(f => `<li style="margin:4px 0">${t(f)}</li>`).join('')}</ul>
+      ${P.k === cur ? `<span class="pill ok" style="align-self:flex-start">${t('current')}${until ? ' · ' + t('until', { d: until }) : ''}</span>`
+        : P.k === 'free' ? '' : pending && pending.plan === P.k ? `<span class="pill sun" style="align-self:flex-start">${t('requestSent')}</span>`
+        : `<button data-plan="${P.k}" class="${P.k === 'premium' ? '' : 'sun'}">${t('choosePlan', { p: planName(P.k) })}</button>`}</div>`).join('');
+  $('plans').onclick = async e => {
+    const b = e.target.closest('[data-plan]'); if (!b) return;
+    b.disabled = true;
+    const { error } = await sb.rpc('request_plan', { p_plan: b.dataset.plan });
+    if (error) { b.disabled = false; $('pl-msg').textContent = errText(error); return; }
+    viewGrow().then(() => { $('pl-msg').textContent = t('requestSentLong', { p: planName(b.dataset.plan) }); });
   };
-  draw(); $('g-sales').oninput = draw;
 }
 
 /* settings */
@@ -668,6 +732,7 @@ function viewSettings() {
   $('set').onsubmit = async e => {
     e.preventDefault();
     if (!isCmMobile($('st-phone').value)) { $('st-err').textContent = t('e_phone_cm'); return; }
+    if (!depOk($('st-dep').value)) { $('st-err').textContent = t('e_dep'); return; }
     const { error } = await sb.from('shops').update({ name: $('st-name').value.trim(), phone: $('st-phone').value.trim(), city: $('st-city').value, hood: $('st-hood').value.trim(), show_on_leaderboard: $('st-lb').checked, listed: $('st-listed').checked, fare_hood: numOrNull($('st-fh').value), fare_city: numOrNull($('st-fc').value), fare_other: numOrNull($('st-fo').value), deposit_percent: +$('st-dep').value }).eq('id', s.id);
     if (error) { $('st-err').textContent = errText(error); return; }
     route();
@@ -707,6 +772,7 @@ async function renderHome(gift) {
       </form></div></section>
     <main class="wrap">
       <div class="chips" role="group" aria-label="${t('productCategory')}">${['', ...PROD_CATS].map(c => `<button class="${H.cat === c ? 'sun' : 'ghost'}" data-cat="${c}">${c ? t('pc_' + c) : t('catAll')}</button>`).join('')}</div>
+      <section id="h-feat"></section>
       <section id="h-drops"></section>
       <div class="filters">
         <input id="h-hood" placeholder="${t('hoodPh')}" value="${esc(H.hood)}" aria-label="${t('hood')}">
@@ -733,6 +799,10 @@ async function renderHome(gift) {
   $('h-sort').onchange = e => { H.sort = e.target.value; loadProducts(false); };
   $('h-more').onclick = () => loadProducts(true);
   async function side() {
+    sb.rpc('browse_featured', { p_city: H.city || null, p_limit: 8 }).then(({ data: fe }) => {
+      const el = $('h-feat'); if (!el) return;
+      el.innerHTML = (fe || []).length ? `<h3>${t('featured')}</h3><div class="grid3 shop-prods" style="margin-bottom:18px">${fe.map(prodCard).join('')}</div>` : '';
+    });
     const [{ data: drops }, { data: top }, { data: fresh }] = await Promise.all([
       sb.rpc('browse_drops', { p_city: H.city || null }), sb.rpc('browse_shops', { p_kind: 'top', p_city: H.city || null }), sb.rpc('browse_shops', { p_kind: 'new', p_city: H.city || null })]);
     $('h-drops').innerHTML = (drops || []).length ? `<h3>${t('dropsSoon')}</h3><div class="strip">${drops.map(d => `<a class="drop-strip" style="text-decoration:none;margin:0" href="?s=${encodeURIComponent(d.shop_handle)}"><span><b>${esc(d.name)}</b><br><span class="small">${esc(d.shop_name)} · ${esc(new Date(d.starts_at).toLocaleString(loc(), { weekday: 'short', hour: '2-digit', minute: '2-digit' }))}</span></span></a>`).join('')}</div>` : '';
@@ -926,7 +996,7 @@ async function renderShop(handle) {
   if (pids.length) { const { data: vs } = await sb.from('product_variants').select('product_id').in('product_id', pids).eq('active', true); for (const v of vs || []) hasVar.add(v.product_id); }
   root.innerHTML = `<main class="wrap">
     <div class="shop-head"><div class="avatar">${esc(s.name[0])}</div><div><h2>${esc(s.name)}</h2>
-      <div class="row small">${s.verified ? `<span class="pill ok">${t('verified')}</span>` : ''}${st.reviews ? `<span class="stars">★ ${String(st.rating).replace('.', lang === 'fr' ? ',' : '.')} (${st.reviews})</span>` : ''}<span class="muted">${esc(s.hood)}, ${esc(s.city)}</span>${st.streak >= 7 ? `<span class="pill sun">${t('hot')}</span>` : ''}</div></div></div>
+      <div class="row small">${s.verified ? `<span class="pill ok">${t('verified')}</span>` : ''}${effPlan(s) === 'premium' ? `<span class="pill sun">Premium</span>` : effPlan(s) === 'pro' ? `<span class="pill">Pro</span>` : ''}${st.reviews ? `<span class="stars">★ ${String(st.rating).replace('.', lang === 'fr' ? ',' : '.')} (${st.reviews})</span>` : ''}<span class="muted">${esc(s.hood)}, ${esc(s.city)}</span>${st.streak >= 7 ? `<span class="pill sun">${t('hot')}</span>` : ''}</div></div></div>
     ${drop ? `<div class="drop-strip"><span><b>${esc(drop.name)}</b> · ${new Date(drop.starts_at).toLocaleString(loc(), { weekday: 'long', hour: '2-digit', minute: '2-digit' })}</span><button class="sun" id="remind" style="min-height:38px">${t('remindMe')}</button></div>` : ''}
     <div class="grid2 shop-grid">
       <div class="grid3 shop-prods">${(prods || []).map(p => `<div class="card prod"><a class="prod-link" href="?p=${encodeURIComponent(p.id)}">${thumb(p)}<strong>${esc(p.name)}</strong></a><div><div class="price">${fmt(p.price)}</div><span class="small muted">${p.stock ? t('depositFrom', { d: fmt(depOf(p.price, s.deposit_percent)) }) : t('soldOut')}</span></div>

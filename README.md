@@ -58,3 +58,28 @@ Project: **BayamShop** (`tkgeuzmchtypmmpbyjkx`, region eu-west-3 Paris).
 - **Delivery cost up front.** Sellers set fares in Settings (same neighbourhood / elsewhere in the city / other cities). Shown on the product page and in the order form.
 - **QR poster.** In the Cards tab, each seller can download or print an A4 poster with their shop's QR code (French, English or both). The QR code is made in the browser by `app/qrcode.js` (qrcode-generator, MIT licence, by Kazuhiko Arase).
 - **Send a gift home** (`?gift`). For people abroad ordering for family in Cameroon: 4 simple steps, and the order form opens with *Delivering to someone else* already ticked.
+
+## Plans
+
+| | Free | Pro | Premium |
+|---|---|---|---|
+| Price per month | 0 FCFA | 2,500 FCFA | 5,000 FCFA |
+| Products | 10 | 50 | Unlimited |
+| Upcoming drops at once | 1 | 3 | 10 |
+| Finances | Week and month | + quarter, year, full history, spreadsheet | Same as Pro |
+| Search | Normal | Before Free shops | First |
+| Home page and gift page | Listed | Listed | Featured strip |
+| Badge | none | Pro | Premium + priority WhatsApp support |
+
+A seller taps *Choose Pro / Premium* in the Grow tab. That saves a request in `plan_requests`. Until payments go through Bayam:
+
+1. See open requests in the Supabase SQL editor:
+   `select s.handle, s.name, s.phone, r.plan, r.created_at from plan_requests r join shops s on s.id = r.shop_id where r.handled_at is null order by r.created_at;`
+2. WhatsApp the seller, take the payment by MoMo or Orange Money.
+3. Switch it on for 1 month (or more): `select activate_plan('their-handle', 'premium', 1);`
+   Running it again before it ends adds the months on top. It drops back to Free by itself when it ends.
+
+## Deposit and cost of goods
+
+- Sellers type any whole-number deposit from 10% to 100% (quick buttons for 10, 20, 30, 50, 100). 10% is the minimum so fake orders still cost something.
+- The Finances tab has a *Cost of goods* box: one cost per product. Saving it also fills in past sales that had no cost. *Add them now* on the warning lets a seller set the cost of single sales (for example a size that cost more).
