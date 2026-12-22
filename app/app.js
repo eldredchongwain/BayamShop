@@ -323,7 +323,7 @@ function viewOrders() {
   })[o.status];
   const canBlock = o => ['deposit_pending','deposit_paid','packed'].includes(o.status);
   v.innerHTML = `<div class="row" style="justify-content:space-between"><div><h2>${t('tab_orders')}</h2><p class="muted small">${t('ordersText')}</p></div><button class="ghost" id="o-refresh">${t('refresh')}</button></div>
-    <div class="grid3" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))">${me.orders.map(o => `<div class="card order">
+    <div class="grid3" style="grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr))">${me.orders.map(o => `<div class="card order">
       <div class="top"><div><strong>${esc(o.product_name)}</strong><div class="small muted">${esc(o.buyer_name)} · ${esc(o.hood)} · <code>${esc(o.tracking_code)}</code></div></div><span class="pill ${o.status === 'delivered' ? 'ok' : ''}">${t('s_' + o.status)}</span></div>
       ${o.status !== 'cancelled' ? `<div class="steps">${STATUS.map((_, i) => `<div class="${i <= stepOf(o) ? 'done' : ''}"></div>`).join('')}</div>` : ''}
       <div class="small">${t('orderMoney', { dep: fmt(o.deposit), pay: PAY[o.pay_method], bal: fmt(o.price - o.discount - o.deposit) })}${o.discount ? ' · ' + t('discount') + ' ' + fmt(o.discount) : ''}${o.rider_name ? ' · ' + t('rider') + ' ' + esc(o.rider_name) : ''}</div>
@@ -466,10 +466,10 @@ async function renderShop(handle) {
     <div class="shop-head"><div class="avatar">${esc(s.name[0])}</div><div><h2>${esc(s.name)}</h2>
       <div class="row small">${s.verified ? `<span class="pill ok">${t('verified')}</span>` : ''}${st.reviews ? `<span class="stars">★ ${String(st.rating).replace('.', lang === 'fr' ? ',' : '.')} (${st.reviews})</span>` : ''}<span class="muted">${esc(s.hood)}, ${esc(s.city)}</span>${st.streak >= 7 ? `<span class="pill sun">${t('hot')}</span>` : ''}</div></div></div>
     ${drop ? `<div class="drop-strip"><span><b>${esc(drop.name)}</b> · ${new Date(drop.starts_at).toLocaleString(loc(), { weekday: 'long', hour: '2-digit', minute: '2-digit' })}</span><button class="sun" id="remind" style="min-height:38px">${t('remindMe')}</button></div>` : ''}
-    <div class="grid2" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr)">
-      <div class="grid3">${(prods || []).map(p => `<div class="card prod">${thumb(p)}<div><strong>${esc(p.name)}</strong><div class="price">${fmt(p.price)}</div><span class="small muted">${p.stock ? t('depositFrom', { d: fmt(depOf(p.price, s.deposit_percent)) }) : t('soldOut')}</span></div>
+    <div class="grid2 shop-grid">
+      <div class="grid3 shop-prods">${(prods || []).map(p => `<div class="card prod">${thumb(p)}<div><strong>${esc(p.name)}</strong><div class="price">${fmt(p.price)}</div><span class="small muted">${p.stock ? t('depositFrom', { d: fmt(depOf(p.price, s.deposit_percent)) }) : t('soldOut')}</span></div>
         <button ${p.stock ? '' : 'disabled'} data-buy="${p.id}">${t('order')}</button></div>`).join('') || `<div class="empty">${t('noProductsPublic')}</div>`}</div>
-      <div class="card"><h3>${t('howPay')}</h3><p class="small">${t(s.deposit_percent >= 100 ? 'howPayFull' : 'howPayText', { pct: s.deposit_percent })}</p>
+      <div class="card"><h3>${t('howPay')}</h3><p class="small">${t((s.deposit_percent || 20) >= 100 ? 'howPayFull' : 'howPayText', { pct: s.deposit_percent || 20 })}</p>
         <p class="small"><a href="?t=">${t('trackLink')}</a></p>
         <h3 style="margin-top:14px">${t('reviews')}</h3>${(revs || []).map(r => `<div class="review"><span class="stars">${'★'.repeat(r.rating)}</span> <strong>${esc(r.buyer_name)}</strong><div class="small">${esc(r.body || '')}</div></div>`).join('') || `<p class="small muted">${t('noReviews')}</p>`}
         <p class="small muted">${t('reviewRule')}</p></div></div></main>`;
@@ -485,7 +485,7 @@ function orderDialog(s, p) {
     <label for="o-ref">${t('refCode')}</label><input id="o-ref" maxlength="20">
     <label>${t('payWith')}</label>
     <div class="pay-opts"><label><input type="radio" name="pay" value="mtn_momo" checked>MTN MoMo</label><label><input type="radio" name="pay" value="orange_money">Orange Money</label></div>
-    <div class="sum"><div><span>${esc(p.name)}</span><span>${fmt(p.price)}</span></div><div class="muted"><span>${t('depositNow', { pct: s.deposit_percent })}</span><span>≈ ${fmt(depOf(p.price, s.deposit_percent))}</span></div></div>
+    <div class="sum"><div><span>${esc(p.name)}</span><span>${fmt(p.price)}</span></div><div class="muted"><span>${t('depositNow', { pct: s.deposit_percent || 20 })}</span><span>≈ ${fmt(depOf(p.price, s.deposit_percent))}</span></div></div>
     <p class="err" id="o-err"></p>
     <div class="row" style="justify-content:flex-end"><button type="button" class="ghost" id="o-x">${t('close')}</button><button type="submit" id="o-go">${t('placeOrder')}</button></div>`;
   $('o-x').onclick = () => $('dlg').close();
@@ -497,7 +497,7 @@ function orderDialog(s, p) {
     const o = data[0], phone = $('o-phone').value;
     try { localStorage.setItem('bayam.phone', phone); } catch (x) {}
     f.innerHTML = `<h3>${t('orderedTitle')}</h3><p class="small muted">${t('yourCode')}</p><div class="big-code">${esc(o.tracking_code)}</div>
-      <div class="sum">${o.discount ? `<div><span>${t('discount')}</span><span>−${fmt(o.discount)}</span></div>` : ''}<div><strong>${t('depositNow', { pct: s.deposit_percent })}</strong><strong>${fmt(o.deposit)}</strong></div><div class="muted"><span>${t('payRider')}</span><span>${fmt(o.balance)}</span></div></div>
+      <div class="sum">${o.discount ? `<div><span>${t('discount')}</span><span>−${fmt(o.discount)}</span></div>` : ''}<div><strong>${t('depositNow', { pct: s.deposit_percent || 20 })}</strong><strong>${fmt(o.deposit)}</strong></div><div class="muted"><span>${t('payRider')}</span><span>${fmt(o.balance)}</span></div></div>
       <p class="small">${t('sendDeposit', { dep: fmt(o.deposit), pay: PAY[o.pay_method], phone: esc(s.phone), code: esc(o.tracking_code) })}</p>
       <div class="row"><a class="pill ok" style="min-height:44px;padding:0 16px;text-decoration:none" target="_blank" rel="noopener" href="${esc(waLink(s.phone, t('waSeller', { product: p.name, code: o.tracking_code, dep: fmt(o.deposit) })))}">${t('tellSeller')}</a>
       <a href="?t=${encodeURIComponent(o.tracking_code)}">${t('trackLink')}</a></div>

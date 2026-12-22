@@ -18,11 +18,14 @@ label{display:block;font-size:14px;font-weight:600;color:var(--mute);margin:10px
 a{color:var(--coral)}
 .wrap{max-width:1180px;margin:0 auto;padding:0 18px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}
-.muted{color:var(--mute)}.small{font-size:14px}
+.muted{color:var(--mute)}.small{font-size:14px;overflow-wrap:anywhere}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
 .grid3{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
-@media(max-width:760px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.shop-prods{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.shop-prods .card{padding:12px}.shop-prods .price{font-size:16px}
+.shop-grid{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+@media(max-width:760px){.grid2,.shop-grid{grid-template-columns:minmax(0,1fr)}}
 .pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;border-radius:999px;padding:3px 10px;background:light-dark(#fde9e3,#3a1e17);color:var(--coral)}
 .pill.ok{background:light-dark(#e1f5e9,#123222);color:var(--ok)}
 .pill.sun{background:light-dark(#fff2c8,#3a2f0c);color:light-dark(#7a5800,#ffd659)}
