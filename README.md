@@ -21,7 +21,7 @@ This repo holds two things:
 
 **Buyers** (no account needed)
 - Shop page: `/?s=<shop-link>`. Shows products, rating, reviews, the next drop with "Remind me".
-- Ordering gives a tracking code and tells the buyer to send the 20% deposit to the seller's MoMo or Orange Money number. Bayam never holds the money (see the payments plan).
+- Ordering gives a tracking code and tells the buyer to send the deposit (each seller picks 10%, 20%, 30%, 50% or full payment; default 20%) to the seller's MoMo or Orange Money number. Bayam never holds the money (see the payments plan).
 - Tracking page: `/?t=<code>` plus the buyer's phone number. After delivery, it shows their referral code and lets them review.
 
 **Protection against fake orders:** a phone number can hold at most 2 unconfirmed orders per shop and place 5 orders an hour; one network address can place 10 orders an hour. Orders without a confirmed deposit expire after 4 hours (checked every 10 minutes) and their stock comes back; a seller can restore one if the deposit arrives late. Sellers can block a number from their shop.
