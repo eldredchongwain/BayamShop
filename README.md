@@ -12,7 +12,11 @@ This repo holds two things:
 
 ## The real app
 
-**Sellers** (`/`)
+**Anyone** (`/`): the home page is for buyers. Search, filter by city, neighbourhood, category and price, sort, see drops coming up, top sellers this week and new shops. Only in-stock products with a photo from shops that allow listing appear. Each product has its own page (`/?p=<id>`) with Order, Share on WhatsApp and Copy link; product cards made in the Card maker link straight to it. Buyers can report a shop; once 3 different people report a shop within 30 days it leaves the home page until reviewed (it still works by link). Bayam's rules list what can't be sold.
+
+Sellers reach their area with **Start selling / My shop** in the header (`/?sell`).
+
+**Sellers** (`/?sell`)
 - Sign in with an email code (no password), then create a shop: name, link, WhatsApp number, city, neighbourhood.
 - **Products:** add with photo (resized on the phone before upload), price and stock. Free plan: 10 products.
 - **Cards:** draws a 1080 × 1920 card for Status or TikTok in four styles. "Download" saves a PNG. On phones that support it, "Share" sends the card straight to WhatsApp.
