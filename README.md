@@ -115,8 +115,8 @@ Open `https://bayamshop.pages.dev/?admin` (or the **Admin →** link on your sho
 - **Shops:** search; change plan (or back to Free); give or remove the verified badge; see hidden or reported shops.
 - **Reports:** reasons per shop; **Clear reports** shows a hidden shop again.
 
-Add another admin in the SQL editor:
-`insert into admins (user_id) select id from auth.users where email = 'someone@example.com';`
+Admins are listed by email in `admin_emails` (now: ayongnestudio@gmail.com). Add another in the SQL editor:
+`insert into admin_emails (email) values ('someone@example.com');`
 
 ## Categories and banned-product screening
 
