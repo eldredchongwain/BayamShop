@@ -741,7 +741,7 @@ async function payDialog(plan) {
   const f = $('dlg-form'), price = { pro: 2500, premium: 5000 }[plan];
   const hasCard = me.shop.auto_renew && me.shop.stripe_subscription_id;
   f.innerHTML = `<h3>${t('payFor', { p: planName(plan) })}</h3>
-    <fieldset style="border:0;padding:0;margin:0"><legend class="small muted" style="margin-bottom:6px">${t('payWith')}</legend>
+    <fieldset style="border:0;padding:0;margin:0"><legend class="small muted" style="margin-bottom:6px">${t('payPlanWith')}</legend>
       ${[['mtn', 'MTN MoMo'], ['orange', 'Orange Money'], ['card', t('pm_card')]].map(([k, n], i) => `<label style="display:flex;gap:10px;align-items:center;color:var(--ink);margin:6px 0"><input type="radio" name="pm" value="${k}" ${i === 0 ? 'checked' : ''} style="width:auto;min-height:0" ${k === 'card' && hasCard ? 'disabled' : ''}>${n}</label>`).join('')}</fieldset>
     <div id="pd-mm"><label for="pd-months">${t('payMonths')}</label><select id="pd-months">${[1, 3, 6, 12].map(m => `<option value="${m}">${t('monthsN', { n: m })} · ${fmt(price * m)}</option>`).join('')}</select>
       <label for="pd-phone">${t('payPhone')}</label><input id="pd-phone" type="tel" value="${esc(String(me.shop.phone || '').replace(/^\+?237/, ''))}" required>

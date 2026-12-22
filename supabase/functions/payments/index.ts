@@ -18,7 +18,7 @@
 
 // deno-lint-ignore no-explicit-any
 const g: any = globalThis;
-export const env = (k: string): string => (g.Deno ? g.Deno.env.get(k) : g.process?.env?.[k]) ?? '';
+export const env = (k: string): string => String((g.Deno ? g.Deno.env.get(k) : g.process?.env?.[k]) ?? '').trim(); // ignore stray spaces / line breaks in pasted keys
 const SITE = () => env('SITE_URL') || 'https://bayamshop.pages.dev';
 const PRICES: Record<string, number> = { pro: 2500, premium: 5000 };
 const MONTHS = [1, 3, 6, 12];
