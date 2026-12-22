@@ -17,6 +17,7 @@ This repo holds two things:
 - **Products:** add with photo (resized on the phone before upload), price and stock. Free plan: 10 products.
 - **Cards:** draws a 1080 × 1920 card for Status or TikTok in four styles. "Download" saves a PNG. On phones that support it, "Share" sends the card straight to WhatsApp.
 - **Orders:** Waiting for deposit → Deposit received → Packed → Rider booked → Delivered, or Cancelled (stock goes back). One tap to message the buyer on WhatsApp with their tracking link.
+- **Finances:** sales, cost of goods (from each product's optional cost price, saved with every sale), riders the seller paid, expenses and profit for this or last week, month, quarter or year, compared with the period before; history by week, month, quarter or year; deposits vs cash on delivery; CSV download.
 - **Drops**, **neighbourhood leaderboard**, **sales streak** with the Hot seller badge at 7 days, **referral codes**, plan calculator and settings.
 
 **Buyers** (no account needed, from any country)

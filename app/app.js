@@ -154,7 +154,7 @@ function renderSignup() {
 }
 
 /* ---------- seller dashboard ---------- */
-const TABS = ['products','cards','orders','drops','leader','grow','settings'];
+const TABS = ['products','cards','orders','money','drops','leader','grow','settings'];
 async function load(what) {
   const id = me.shop.id;
   if (what.includes('products')) { const { data } = await sb.from('products').select('*').eq('shop_id', id).eq('active', true).order('created_at', { ascending: false }); me.products = data || []; }
@@ -174,7 +174,7 @@ async function renderDashboard() {
     <main class="wrap" id="view"></main>`;
   $('copy-shop').onclick = e => copy(shopLink(s.handle), e.target);
   root.querySelector('nav.tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { me.tab = b.dataset.tab; renderDashboard(); } };
-  ({ products: viewProducts, cards: viewCards, orders: viewOrders, drops: viewDrops, leader: viewLeader, grow: viewGrow, settings: viewSettings })[me.tab]();
+  ({ products: viewProducts, cards: viewCards, orders: viewOrders, money: viewMoney, drops: viewDrops, leader: viewLeader, grow: viewGrow, settings: viewSettings })[me.tab]();
 }
 
 /* products */
@@ -193,6 +193,7 @@ function viewProducts() {
       <div class="grid3">${me.products.map(p => `<div class="card prod">${thumb(p)}
         <div><strong>${esc(p.name)}</strong><div class="price">${fmt(p.price)}</div></div>
         <label for="stk-${p.id}" style="margin:0">${t('inStock')}</label><input id="stk-${p.id}" type="number" min="0" value="${p.stock}" data-stock="${p.id}">
+        <label for="cst-${p.id}" style="margin:0">${t('costPrice')}</label><input id="cst-${p.id}" type="number" min="0" step="50" value="${p.cost_price ?? ''}" placeholder="${t('optional')}" data-cost="${p.id}">
         <div class="acts"><button class="sun" data-card="${p.id}">${t('makeCard')}</button><button class="ghost" data-remove="${p.id}">${t('remove')}</button></div></div>`).join('') || `<div class="empty">${t('noProducts')}</div>`}</div></div>
     <form class="card" id="add">
       <h3>${t('addProduct')}</h3>
@@ -201,6 +202,7 @@ function viewProducts() {
         <div><label for="p-price">${t('priceF')}</label><input id="p-price" type="number" min="100" step="50" required placeholder="6500"></div>
         <div><label for="p-stock">${t('inStock')}</label><input id="p-stock" type="number" min="0" value="1"></div>
       </div>
+      <label for="p-cost">${t('costPrice')}</label><input id="p-cost" type="number" min="0" step="50" placeholder="${t('optional')}"><p class="small muted">${t('costHelp')}</p>
       <label for="p-photo">${t('photo')}</label><input id="p-photo" type="file" accept="image/*">
       <p class="err" id="p-err"></p>
       <button type="submit" id="p-go">${t('addProduct')}</button>
@@ -215,12 +217,15 @@ function viewProducts() {
         const { error } = await sb.storage.from('product-photos').upload(photo_path, blob, { contentType: 'image/jpeg' });
         if (error) throw error;
       }
-      const { error } = await sb.from('products').insert({ shop_id: me.shop.id, name: $('p-name').value.trim(), price: +$('p-price').value, stock: +$('p-stock').value || 0, photo_path });
+      const { error } = await sb.from('products').insert({ shop_id: me.shop.id, name: $('p-name').value.trim(), price: +$('p-price').value, stock: +$('p-stock').value || 0, photo_path, cost_price: $('p-cost').value === '' ? null : Math.max(0, +$('p-cost').value) });
       if (error) throw error;
       renderDashboard();
     } catch (err) { $('p-err').textContent = errText(err); $('p-go').disabled = false; $('p-go').textContent = t('addProduct'); }
   };
-  v.onchange = async e => { const id = e.target.dataset.stock; if (id) await sb.from('products').update({ stock: Math.max(0, +e.target.value || 0) }).eq('id', id); };
+  v.onchange = async e => {
+    const id = e.target.dataset.stock; if (id) await sb.from('products').update({ stock: Math.max(0, +e.target.value || 0) }).eq('id', id);
+    const cid = e.target.dataset.cost; if (cid) await sb.from('products').update({ cost_price: e.target.value === '' ? null : Math.max(0, +e.target.value) }).eq('id', cid);
+  };
   v.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.card) { me.card.pid = b.dataset.card; me.tab = 'cards'; renderDashboard(); }
@@ -360,12 +365,14 @@ function riderDialog(id) {
   f.innerHTML = `<h3>${t('bookRider')}</h3><p class="small muted">${t('riderText')}</p>
     <label for="r-name">${t('riderName')}</label><input id="r-name" required maxlength="60">
     <label for="r-fare">${t('riderFare')}</label><input id="r-fare" type="number" min="0" step="100" value="1000">
+    <label>${t('whoPays')}</label>
+    <div class="pay-opts"><label><input type="radio" name="rpb" value="seller" checked>${t('paidMe')}</label><label><input type="radio" name="rpb" value="buyer">${t('paidBuyer')}</label></div>
     <p class="err" id="r-err"></p>
     <div class="row" style="justify-content:flex-end"><button type="button" class="ghost" id="r-x">${t('close')}</button><button type="submit">${t('confirm')}</button></div>`;
   $('r-x').onclick = () => $('dlg').close();
   f.onsubmit = async e => {
     e.preventDefault();
-    const { error } = await sb.rpc('set_order_status', { p_order: id, p_status: 'rider_booked', p_rider: $('r-name').value.trim(), p_fare: +$('r-fare').value || 0 });
+    const { error } = await sb.rpc('set_order_status', { p_order: id, p_status: 'rider_booked', p_rider: $('r-name').value.trim(), p_fare: +$('r-fare').value || 0, p_rider_paid_by: f.querySelector('input[name=rpb]:checked').value });
     if (error) { $('r-err').textContent = errText(error); return; }
     $('dlg').close(); renderDashboard();
   };
@@ -382,6 +389,125 @@ function confirmBox(msg) {
   });
 }
 function alertBox(msg) { confirmBox(msg); }
+
+/* ---------- finances ---------- */
+const dlaToday = () => new Date().toLocaleString('en-CA', { timeZone: 'Africa/Douala' }).slice(0, 10);
+const D = s => new Date(s + 'T00:00:00Z');
+const iso = d => d.toISOString().slice(0, 10);
+const addDays = (s, n) => { const d = D(s); d.setUTCDate(d.getUTCDate() + n); return iso(d); };
+function pStart(p, s) {
+  const d = D(s), y = d.getUTCFullYear(), m = d.getUTCMonth();
+  if (p === 'week') return addDays(s, -((d.getUTCDay() + 6) % 7));
+  if (p === 'month') return iso(new Date(Date.UTC(y, m, 1)));
+  if (p === 'quarter') return iso(new Date(Date.UTC(y, m - (m % 3), 1)));
+  return iso(new Date(Date.UTC(y, 0, 1)));
+}
+function pShift(p, start, n) {
+  if (p === 'week') return addDays(start, 7 * n);
+  const d = D(start), k = { month: 1, quarter: 3, year: 12 }[p];
+  return iso(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + k * n, 1)));
+}
+function pLabel(p, s) {
+  const d = D(s);
+  if (p === 'week') return d.toLocaleDateString(loc(), { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  if (p === 'month') return d.toLocaleDateString(loc(), { month: 'short', year: 'numeric', timeZone: 'UTC' });
+  if (p === 'quarter') return (lang === 'fr' ? 'T' : 'Q') + (Math.floor(d.getUTCMonth() / 3) + 1) + ' ' + d.getUTCFullYear();
+  return String(d.getUTCFullYear());
+}
+const ZERO = { orders: 0, sales: 0, deposits: 0, cash: 0, cogs: 0, missing_cost: 0, rider_costs: 0, expenses: 0, profit: 0 };
+const sumRows = rows => (rows || []).reduce((a, r) => { const o = { ...a }; for (const k in ZERO) o[k] += r[k] || 0; return o; }, { ...ZERO });
+async function fin(from, to, bucket) { const { data, error } = await sb.rpc('my_finances', { p_from: from, p_to: to, p_bucket: bucket }); if (error) throw error; return data || []; }
+const EXP_CATS = ['stock', 'transport', 'packaging', 'data', 'rent', 'other'];
+
+async function viewMoney() {
+  const v = $('view');
+  me.money = me.money || { period: 'month', back: 0, hist: 'week' };
+  const M = me.money, today = dlaToday();
+  const cur0 = pShift(M.period, pStart(M.period, today), M.back);
+  const from = cur0, to = M.back === 0 ? today : addDays(pShift(M.period, cur0, 1), -1);
+  const pFrom = pShift(M.period, cur0, -1), pTo = addDays(cur0, -1);
+  const N = { week: 12, month: 12, quarter: 8, year: 5 }[M.hist];
+  const hFrom = pShift(M.hist, pStart(M.hist, today), -(N - 1));
+  v.innerHTML = `<p class="muted">…</p>`;
+  let cur, prev, hist, exps;
+  try {
+    [cur, prev, hist] = await Promise.all([fin(from, to, M.period).then(sumRows), fin(pFrom, pTo, M.period).then(sumRows), fin(hFrom, today, M.hist)]);
+    ({ data: exps } = await sb.from('expenses').select('*').eq('shop_id', me.shop.id).gte('spent_on', from).lte('spent_on', to).order('spent_on', { ascending: false }));
+  } catch (e) { v.innerHTML = `<p class="err">${esc(errText(e))}</p>`; return; }
+  const chg = (a, b) => b === 0 ? '' : `<span class="small" style="color:${a >= b ? 'var(--ok)' : 'var(--coral)'}">${a >= b ? '▲' : '▼'} ${Math.abs(Math.round((a - b) / Math.abs(b) * 100))}% ${t('vsPrev')}</span>`;
+  const margin = cur.sales ? Math.round(cur.profit / cur.sales * 100) : 0;
+  const maxB = Math.max(1, cur.sales);
+  const brk = [[t('fSales'), cur.sales, 'var(--ok)'], [t('fCogs'), -cur.cogs, 'var(--mute)'], [t('fRiders'), -cur.rider_costs, 'var(--mute)'], [t('fExpenses'), -cur.expenses, 'var(--mute)'], [t('fProfit'), cur.profit, cur.profit >= 0 ? 'var(--coral)' : '#b00020']];
+  // fill history buckets
+  const byB = Object.fromEntries((hist || []).map(r => [r.bucket, r]));
+  const buckets = []; for (let i = 0; i < N; i++) { const b = pShift(M.hist, hFrom, i); buckets.push({ b, ...ZERO, ...(byB[b] || {}) }); }
+  const hMax = Math.max(1, ...buckets.map(r => Math.max(r.sales, Math.abs(r.profit))));
+  const periodName = t('per_' + M.period + (M.back ? '_last' : ''));
+  v.innerHTML = `
+    <div class="row" style="justify-content:space-between;align-items:flex-end">
+      <div><h2>${t('tab_money')}</h2><p class="muted small">${t('moneyText')}</p></div>
+      <button class="ghost" id="m-csv">${t('downloadCsv')}</button></div>
+    <div class="row" style="margin:6px 0 16px" role="group" aria-label="${t('period')}">
+      ${['week','month','quarter','year'].map(p => `<button class="${M.period === p ? 'sun' : 'ghost'}" data-per="${p}">${t('per_' + p)}</button>`).join('')}
+      <button class="ghost" data-back="${M.back ? 0 : -1}">${M.back ? t('backToCurrent') : t('previousOne')}</button>
+    </div>
+    <p class="small muted">${esc(periodName)}: ${D(from).toLocaleDateString(loc(), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })} – ${D(to).toLocaleDateString(loc(), { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}</p>
+    <div class="grid3" style="grid-template-columns:repeat(auto-fill,minmax(min(200px,100%),1fr))">
+      <div class="card"><span class="small muted">${t('fSales')}</span><div class="price" style="font-size:26px">${fmt(cur.sales)}</div>${chg(cur.sales, prev.sales)}<div class="small muted">${t('nOrders', { n: cur.orders })}</div></div>
+      <div class="card"><span class="small muted">${t('fProfit')}</span><div class="price" style="font-size:26px;color:${cur.profit >= 0 ? 'var(--ink)' : '#b00020'}">${fmt(cur.profit)}</div>${chg(cur.profit, prev.profit)}<div class="small muted">${t('margin', { n: margin })}</div></div>
+      <div class="card"><span class="small muted">${t('moneyIn')}</span><div class="small" style="margin-top:6px">${t('viaMomo')}: <strong>${fmt(cur.deposits)}</strong></div><div class="small">${t('viaCash')}: <strong>${fmt(cur.cash)}</strong></div></div>
+    </div>
+    ${cur.missing_cost ? `<p class="small" style="background:light-dark(#fff2c8,#3a2f0c);padding:10px 12px;border-radius:12px;margin-top:12px">${t('missingCost', { n: cur.missing_cost })}</p>` : ''}
+    <div class="grid2" style="margin-top:18px">
+      <div class="card"><h3>${t('whereMoneyWent')}</h3>
+        <div class="lb">${brk.map(([l, val, c]) => `<div><div class="row small" style="justify-content:space-between"><span>${l}</span><strong>${val < 0 ? '−' : ''}${fmt(Math.abs(val))}</strong></div><div class="bar" style="height:10px"><i style="width:${Math.min(100, Math.abs(val) / maxB * 100)}%;background:${c}"></i></div></div>`).join('')}</div></div>
+      <div class="card"><div class="row" style="justify-content:space-between"><h3>${t('history')}</h3>
+          <select id="m-hist" style="width:auto">${['week','month','quarter','year'].map(h => `<option value="${h}" ${M.hist === h ? 'selected' : ''}>${t('hist_' + h)}</option>`).join('')}</select></div>
+        <div class="row small muted" style="gap:14px;margin-bottom:6px"><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--mute);margin-right:4px"></i>${t('fSales')}</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--coral);margin-right:4px"></i>${t('fProfit')}</span></div>
+        <div class="lb">${buckets.slice().reverse().map(r => `<div class="small"><div class="row" style="justify-content:space-between"><span>${esc(pLabel(M.hist, r.b))}</span><span>${fmt(r.sales)} · <strong style="color:${r.profit < 0 ? '#b00020' : 'var(--ink)'}">${fmt(r.profit)}</strong></span></div>
+          <div class="bar" style="height:6px"><i style="width:${r.sales / hMax * 100}%;background:var(--mute)"></i></div><div class="bar" style="height:6px;margin-top:2px;background:transparent"><i style="width:${Math.abs(r.profit) / hMax * 100}%;background:${r.profit < 0 ? '#b00020' : 'var(--coral)'}"></i></div></div>`).join('')}</div></div>
+    </div>
+    <div class="grid2" style="margin-top:18px">
+      <form class="card" id="ex"><h3>${t('addExpense')}</h3>
+        <div class="grid2" style="gap:10px"><div><label for="ex-amt">${t('amountF')}</label><input id="ex-amt" type="number" min="1" step="50" required></div>
+          <div><label for="ex-date">${t('date')}</label><input id="ex-date" type="date" required value="${today}" max="${today}"></div></div>
+        <label for="ex-cat">${t('category')}</label><select id="ex-cat">${EXP_CATS.map(c => `<option value="${c}">${t('cat_' + c)}</option>`).join('')}</select>
+        <label for="ex-note">${t('note')}</label><input id="ex-note" maxlength="120" placeholder="${t('optional')}">
+        <p class="small muted">${t('stockNote')}</p>
+        <p class="err" id="ex-err"></p><button type="submit">${t('addExpense')}</button></form>
+      <div class="card"><h3>${t('expensesIn', { p: esc(periodName) })}</h3>
+        <div class="lb">${(exps || []).map(x => `<div class="lb-row"><span class="n" style="font-size:13px">${esc(D(x.spent_on).toLocaleDateString(loc(), { day: 'numeric', month: 'short', timeZone: 'UTC' }))}</span><div><strong>${esc(t('cat_' + x.category))}</strong>${x.note ? `<div class="small muted">${esc(x.note)}</div>` : ''}</div><div class="row" style="gap:6px"><strong>${fmt(x.amount)}</strong><button class="ghost" data-delx="${x.id}" aria-label="${t('remove')}" style="min-height:36px;padding:0 10px">×</button></div></div>`).join('') || `<div class="empty small">${t('noExpenses')}</div>`}</div></div>
+    </div>`;
+  v.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.per) { M.period = b.dataset.per; M.back = 0; viewMoney(); }
+    if (b.dataset.back) { M.back = +b.dataset.back; viewMoney(); }
+    if (b.dataset.delx) { if (!(await confirmBox(t('deleteExpense')))) return; await sb.from('expenses').delete().eq('id', b.dataset.delx); viewMoney(); }
+    if (b.id === 'm-csv') downloadCsv(from, to);
+  };
+  $('m-hist').onchange = e => { M.hist = e.target.value; viewMoney(); };
+  $('ex').onsubmit = async e => {
+    e.preventDefault();
+    const { error } = await sb.from('expenses').insert({ shop_id: me.shop.id, amount: +$('ex-amt').value, spent_on: $('ex-date').value, category: $('ex-cat').value, note: $('ex-note').value.trim() || null });
+    if (error) { $('ex-err').textContent = errText(error); return; }
+    viewMoney();
+  };
+}
+async function downloadCsv(from, to) {
+  const q = s => '"' + String(s ?? '').replace(/"/g, '""') + '"';
+  const { data: os } = await sb.from('orders').select('delivered_at,tracking_code,product_name,price,discount,deposit,pay_method,unit_cost,rider_fare,rider_paid_by').eq('shop_id', me.shop.id).eq('status', 'delivered')
+    .gte('delivered_at', from + 'T00:00:00+01:00').lt('delivered_at', addDays(to, 1) + 'T00:00:00+01:00').order('delivered_at');
+  const { data: xs } = await sb.from('expenses').select('spent_on,category,amount,note').eq('shop_id', me.shop.id).gte('spent_on', from).lte('spent_on', to).order('spent_on');
+  const rows = [[t('date'), t('csvType'), t('csvItem'), t('fSales'), t('fCogs'), t('fRiders'), t('fExpenses'), t('fProfit'), t('csvDetail')]];
+  for (const o of os || []) {
+    const sale = o.price - o.discount, cost = o.unit_cost || 0, rider = o.rider_paid_by === 'seller' ? (o.rider_fare || 0) : 0;
+    rows.push([new Date(o.delivered_at).toLocaleDateString('en-CA', { timeZone: 'Africa/Douala' }), t('csvSale'), o.product_name, sale, cost, rider, 0, sale - cost - rider, o.tracking_code + (o.unit_cost == null ? ' · ' + t('csvNoCost') : '')]);
+  }
+  for (const x of xs || []) rows.push([x.spent_on, t('csvExpense'), t('cat_' + x.category), 0, 0, 0, x.amount, -x.amount, x.note || '']);
+  const csv = '\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  a.download = `bayam-${slug(me.shop.name)}-${from}-${to}.csv`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
 
 /* drops */
 function viewDrops() {
