@@ -613,7 +613,7 @@ function prodCard(p) {
 }
 const shopChip = r => `<a class="shop-chip" href="?s=${encodeURIComponent(r.handle)}"><span class="avatar">${esc((r.shop_name || '?')[0])}</span><span><strong>${esc(r.shop_name)}</strong>${r.verified ? ' <span class="pill ok">✓</span>' : ''}<br><span class="small muted">${esc(r.hood)}, ${esc(r.city)}</span></span></a>`;
 async function loadProducts(append) {
-  const { data, error } = await sb.rpc('browse_products', { p_q: H.q || null, p_city: H.city || null, p_hood: H.hood || null, p_category: H.cat || null,
+  let { data, error } = await sb.rpc('browse_products', { p_q: H.q || null, p_city: H.city || null, p_hood: H.hood || null, p_category: H.cat || null,
     p_min: H.min === '' ? null : +H.min, p_max: H.max === '' ? null : +H.max, p_sort: H.sort, p_limit: 24, p_offset: append ? H.items.length : 0 });
   if (error) { $('h-grid').innerHTML = `<p class="err">${esc(errText(error))}</p>`; return; }
   data = data || [];
