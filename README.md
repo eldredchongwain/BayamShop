@@ -117,3 +117,13 @@ Open `https://bayamshop.pages.dev/?admin` (or the **Admin →** link on your sho
 
 Add another admin in the SQL editor:
 `insert into admins (user_id) select id from auth.users where email = 'someone@example.com';`
+
+## Categories and banned-product screening
+
+Categories: Fashion & accessories, Beauty & hair, Phones & electronics, Food & drinks, Home & kitchen, Kids & baby, Sports & fitness, Other. The add-product form suggests a category from words in the name (perruque → Beauty & hair, montre → Fashion & accessories, ballon → Sports & fitness). Services such as braiding are not listed for now.
+
+Every product name is checked when it is added or renamed against `banned_terms` (medicines, weapons, drugs, counterfeits, adult items; French, English and local words; accents and case ignored, whole words only). A match puts the product **under review**: buyers can't see, search or order it, and the seller sees "Being checked". The admin page's **To check** tab shows the flagged words; **Approve** or **Reject**. Renaming a product checks it again.
+
+Add a word: `insert into banned_terms (term, rule) values ('newword', 'r1');` (write it without accents, in lower case; r1 medicines, r2 weapons, r3 drugs, r4 counterfeits, r6 adult).
+
+Limits: only names are checked, not photos, and misspellings can get through. Buyer reports and the admin page remain the backstop.

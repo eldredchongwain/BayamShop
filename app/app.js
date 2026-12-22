@@ -233,7 +233,9 @@ function viewProducts() {
   <div class="grid2">
     <div><h2>${t('yourProducts')}</h2><p class="muted small">${lim}</p>
       <div class="grid3">${me.products.map(p => `<div class="card prod">${thumb(p)}
-        <div><strong>${esc(p.name)}</strong><div class="price">${fmt(p.price)}</div></div>
+        <div><strong>${esc(p.name)}</strong><div class="price">${fmt(p.price)}</div>
+        ${p.review_status === 'review' ? `<div class="small" style="background:light-dark(#fff2c8,#3a2f0c);padding:8px 10px;border-radius:10px;margin-top:6px"><strong>${t('reviewPending')}</strong><br>${t('reviewPendingText')}</div>`
+          : p.review_status === 'rejected' ? `<div class="small" style="background:light-dark(#ffe2dc,#3a1510);padding:8px 10px;border-radius:10px;margin-top:6px"><strong>${t('reviewRejected')}</strong><br>${t('reviewRejectedText')}</div>` : ''}</div>
         <label for="stk-${p.id}" style="margin:0">${t('inStock')}</label><input id="stk-${p.id}" type="number" min="0" value="${p.stock}" data-stock="${p.id}" ${(me.variants[p.id] || []).length ? `disabled title="${t('stockFromVariants')}"` : ''}>
         <button type="button" class="ghost" data-var="${p.id}" style="font-size:14px">${(me.variants[p.id] || []).length ? t('variantsN', { n: me.variants[p.id].length }) : t('addVariants')}</button>
         ${(me.waiting[p.id] || []).length ? `<button type="button" class="sun" data-wait="${p.id}" style="font-size:14px">${t('waitingN', { n: me.waiting[p.id].length })}</button>` : ''}
@@ -254,6 +256,9 @@ function viewProducts() {
       <p class="err" id="p-err"></p>
       <button type="submit" id="p-go">${t('addProduct')}</button>
     </form></div>`;
+  let catTouched = false;
+  $('p-cat').onchange = () => { catTouched = true; };
+  $('p-name').oninput = () => { if (catTouched) return; const g = guessCat($('p-name').value); if (g) $('p-cat').value = g; };
   $('add').onsubmit = async e => {
     e.preventDefault(); $('p-err').textContent = ''; $('p-go').disabled = true; $('p-go').textContent = t('saving');
     try {
@@ -264,9 +269,12 @@ function viewProducts() {
         const { error } = await sb.storage.from('product-photos').upload(photo_path, blob, { contentType: 'image/jpeg' });
         if (error) throw error;
       }
-      const { error } = await sb.from('products').insert({ shop_id: me.shop.id, name: $('p-name').value.trim(), price: +$('p-price').value, stock: +$('p-stock').value || 0, photo_path, category: $('p-cat').value, cost_price: $('p-cost').value === '' ? null : Math.max(0, +$('p-cost').value) });
+      const row = { shop_id: me.shop.id, name: $('p-name').value.trim(), price: +$('p-price').value, stock: +$('p-stock').value || 0, photo_path, category: $('p-cat').value, cost_price: $('p-cost').value === '' ? null : Math.max(0, +$('p-cost').value) };
+      const { error } = await sb.from('products').insert(row);
       if (error) throw error;
-      renderDashboard();
+      await renderDashboard();
+      const added = me.products.find(p => p.name === row.name);
+      if (added && added.review_status === 'review') alertBox(t('reviewAdded'));
     } catch (err) { $('p-err').textContent = errText(err); $('p-go').disabled = false; $('p-go').textContent = t('addProduct'); }
   };
   v.onchange = async e => {
@@ -520,7 +528,22 @@ const ZERO = { orders: 0, sales: 0, deposits: 0, cash: 0, cogs: 0, missing_cost:
 const sumRows = rows => (rows || []).reduce((a, r) => { const o = { ...a }; for (const k in ZERO) o[k] += r[k] || 0; return o; }, { ...ZERO });
 async function fin(from, to, bucket) { const { data, error } = await sb.rpc('my_finances', { p_from: from, p_to: to, p_bucket: bucket }); if (error) throw error; return data || []; }
 const numOrNull = v => v === '' || v == null ? null : Math.max(0, Math.round(+v));
-const PROD_CATS = ['fashion', 'beauty', 'phones', 'food', 'home', 'kids', 'other'];
+const PROD_CATS = ['fashion', 'beauty', 'phones', 'food', 'home', 'kids', 'sports', 'other'];
+// Suggest a category from words in the product name (seller can still change it).
+const CAT_WORDS = {
+  fashion: 'robe dress jupe skirt pagne ankara wax kaba chemise shirt pantalon trousers jean jeans veste jacket chaussure chaussures shoe shoes basket baskets sneaker sneakers sandale sandales talon talons sac bag bags montre montres watch watches bijou bijoux jewelry jewellery collier necklace bracelet bague ring boucle earrings lunettes sunglasses ceinture belt casquette cap chapeau hat bob friperie thrift tshirt t-shirt',
+  beauty: 'perruque perruques wig wigs meche meches greffage tissage weave hair cheveux creme cream lotion parfum perfume maquillage makeup rouge lipstick vernis nail ongles savon soap beurre karite shea huile oil gloss mascara cils lashes',
+  phones: 'telephone phone iphone samsung tecno infinix itel android chargeur charger ecouteur ecouteurs earphones airpods casque headphones powerbank batterie battery ordinateur laptop pc tablette tablet tv television enceinte speaker cable coque case',
+  food: 'gateau cake beignet beignets puff jus juice repas meal plat ndole eru poulet chicken poisson fish pain bread biscuit cookie chocolat chocolate pizza burger sandwich miel honey epice spice farine flour riz rice plantain',
+  home: 'matelas mattress drap draps bedsheet rideau rideaux curtain chaise chair table canape sofa decor decoration casserole pot marmite plat plate tasse cup verre glass couverts cuisine kitchen lampe lamp',
+  kids: 'bebe baby enfant enfants kid kids jouet jouets toy toys couche couches diaper biberon poussette stroller',
+  sports: 'sport ballon ball football foot basketball maillot jersey crampons boots survetement tracksuit haltere halteres dumbbell gym fitness yoga velo bike raquette',
+};
+function guessCat(name) {
+  const w = ' ' + String(name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9-]+/g, ' ') + ' ';
+  for (const [c, words] of Object.entries(CAT_WORDS)) if (words.split(' ').some(x => w.includes(' ' + x + ' '))) return c;
+  return null;
+}
 const EXP_CATS = ['stock', 'transport', 'packaging', 'data', 'rent', 'other'];
 
 async function viewMoney() {
@@ -1043,14 +1066,14 @@ async function renderFavs() {
 const A = (en, fr) => lang === 'fr' ? fr : en;
 const dt = d => d ? new Date(d).toLocaleString(loc(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
 const dd = d => d ? new Date(d).toLocaleDateString(loc(), { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-let ADM = { tab: 'requests', q: '' };
+let ADM = { tab: 'review', q: '' };
 async function renderAdmin() {
   document.title = 'Admin · Bayam';
   const { data: ok } = await sb.rpc('is_admin');
   if (!ok) { root.innerHTML = `<main class="wrap"><div class="empty">${A('This page is for Bayam admins only.', 'Cette page est réservée aux administrateurs de Bayam.')}<br><a href="./">${t('backHome')}</a></div></main>`; return; }
   const { data: o, error } = await sb.rpc('admin_overview');
   if (error) { root.innerHTML = `<main class="wrap"><p class="err">${esc(errText(error))}</p></main>`; return; }
-  const tabs = [['requests', A('Plan requests', 'Demandes'), o.open_requests], ['payments', A('Payments', 'Paiements')], ['shops', A('Shops', 'Boutiques')], ['reports', A('Reports', 'Signalements'), o.hidden_shops]];
+  const tabs = [['review', A('To check', 'À vérifier'), o.to_review], ['requests', A('Plan requests', 'Demandes'), o.open_requests], ['payments', A('Payments', 'Paiements')], ['shops', A('Shops', 'Boutiques')], ['reports', A('Reports', 'Signalements'), o.hidden_shops]];
   root.innerHTML = `<section class="hero"><div class="wrap"><h1>Admin</h1>
       <div class="stats" style="grid-template-columns:repeat(auto-fill,minmax(min(140px,100%),1fr))">
         <div><b>${o.shops}</b><span>${A('shops', 'boutiques')} (+${o.new_shops_7d} ${A('this week', 'cette semaine')})</span></div>
@@ -1062,7 +1085,7 @@ async function renderAdmin() {
     <nav class="tabs"><div class="wrap" role="tablist">${tabs.map(([k, n, c]) => `<button role="tab" data-atab="${k}" aria-selected="${ADM.tab === k}">${n}${c ? ` <span class="pill sun">${c}</span>` : ''}</button>`).join('')}</div></nav>
     <main class="wrap" id="aview"><p class="muted">…</p></main>`;
   root.querySelector('nav.tabs').onclick = e => { const b = e.target.closest('[data-atab]'); if (b) { ADM.tab = b.dataset.atab; renderAdmin(); } };
-  await ({ requests: admRequests, payments: admPayments, shops: admShops, reports: admReports })[ADM.tab]();
+  await ({ review: admReview, requests: admRequests, payments: admPayments, shops: admShops, reports: admReports })[ADM.tab]();
 }
 const monthsSel = (id, def = 1) => `<select data-months="${id}" style="width:auto;min-height:36px">${[1, 3, 6, 12].map(m => `<option value="${m}" ${m === def ? 'selected' : ''}>${t('monthsN', { n: m })}</option>`).join('')}</select>`;
 async function admAct(fn, args, okMsg) {
@@ -1070,6 +1093,23 @@ async function admAct(fn, args, okMsg) {
   if (error) { alertBox(errText(error)); return false; }
   if (okMsg) alertBox(okMsg);
   await renderAdmin(); return true;
+}
+const RULE_NAME = { r1: ['medicine', 'médicament'], r2: ['weapon', 'arme'], r3: ['drug', 'drogue'], r4: ['counterfeit', 'contrefaçon'], r5: ['stolen', 'volé'], r6: ['adult', 'adulte'] };
+async function admReview() {
+  const v = $('aview'); const { data } = await sb.rpc('admin_review_products');
+  const why = r => String(r || '').split(', ').filter(Boolean).map(x => { const [w, k] = x.split(':'); return `« ${esc(w)} » (${A(...(RULE_NAME[k] || ['?', '?']))})`; }).join(', ');
+  v.innerHTML = `<h2>${A('Products to check', 'Produits à vérifier')}</h2><p class="muted small">${A('These names contain a word linked to banned items. They are hidden until you decide. Approve if it is fine (a glue gun, a pill box); reject if it breaks the rules.', 'Ces noms contiennent un mot lié aux articles interdits. Ils restent cachés jusqu’à ta décision. Approuve si c’est correct (pistolet à colle, pilulier) ; refuse si c’est contraire aux règles.')}</p>
+    <div class="grid3" style="grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr))">${(data || []).map(p => `<div class="card prod">${thumb(p)}
+      <div><strong>${esc(p.name)}</strong><div class="price">${fmt(p.price)}</div>
+        <div class="small muted"><a href="?s=${encodeURIComponent(p.handle)}" target="_blank" rel="noopener">${esc(p.shop_name)}</a> · ${dt(p.created_at)}</div>
+        <div class="small">${A('Flagged words', 'Mots repérés')}: ${why(p.review_reason)}</div></div>
+      <div class="acts"><button class="ok" data-approve="${p.id}">${A('Approve', 'Approuver')}</button><button class="ghost" data-reject="${p.id}">${A('Reject', 'Refuser')}</button>
+        <a class="small" target="_blank" rel="noopener" href="${esc(waLink(p.phone, A(`Hello ${p.shop_name}, about your product "${p.name}" on Bayam:`, `Bonjour ${p.shop_name}, à propos de ton produit « ${p.name} » sur Bayam :`)))}">WhatsApp</a></div></div>`).join('') || `<div class="empty">${A('Nothing to check.', 'Rien à vérifier.')}</div>`}</div>`;
+  v.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.approve) admAct('admin_review_decide', { p_product: b.dataset.approve, p_approve: true });
+    if (b.dataset.reject && await confirmBox(A('Reject this product? The seller will see it was refused and buyers never see it.', 'Refuser ce produit ? Le vendeur verra qu’il est refusé ; les acheteurs ne le verront jamais.'))) admAct('admin_review_decide', { p_product: b.dataset.reject, p_approve: false });
+  };
 }
 async function admRequests() {
   const v = $('aview'); const { data } = await sb.rpc('admin_requests');
@@ -1147,6 +1187,7 @@ function rulesDialog() {
   const f = $('dlg-form');
   f.innerHTML = `<h3>${t('rulesTitle')}</h3><p class="small">${t('rulesIntro')}</p>
     <ul class="small">${['r1','r2','r3','r4','r5','r6'].map(k => `<li>${t(k)}</li>`).join('')}</ul>
+    <p class="small muted">${t('rulesCheck')}</p>
     <p class="small muted">${t('rulesEnd')}</p>
     <div class="row" style="justify-content:flex-end"><button type="button" id="ru-ok">${t('close')}</button></div>`;
   f.onsubmit = e => e.preventDefault();
