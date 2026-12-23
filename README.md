@@ -134,3 +134,9 @@ Limits: only names are checked, not photos, and misspellings can get through. Bu
 - Shop links, product links and QR posters use the address the seller is on, so sellers should use the main address.
 - Payment pages send the seller back to the address they paid from (only the two addresses above are accepted).
 - Email: admin@ayongnestudio.com forwards to ayongnestudio@gmail.com (Cloudflare Email Routing). Sign-in codes are sent by Brevo from admin@ayongnestudio.com (domain authenticated with DKIM and DMARC).
+
+## Terms, privacy and contact
+
+Pages at `?terms`, `?privacy` and `?contact` (French and English), text in `app/legal.js`, linked in the footer and on the sign-in screen. Sellers tick a box (18+, terms, privacy, rules) to create a shop; buyers tick a box agreeing that their name, phone and neighbourhood go to the seller before ordering. Restock requests are deleted after 6 months, or 7 days after the seller told the buyer (daily job `bayam-restock-cleanup`).
+
+To review with a lawyer before launch: plan refunds, liability limit, retention periods, and whether storing data in France (Supabase, Paris) needs authorisation from Cameroon's personal data protection authority under Law No. 2024/017. Add Ayongne Studio's registration number (RCCM) and address to the terms once registered.

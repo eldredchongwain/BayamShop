@@ -87,6 +87,7 @@ async function route() {
   if (q.get('s')) return renderShop(q.get('s'));
   if (q.get('p')) return renderProduct(q.get('p'));
   if (q.has('fav')) return renderFavs();
+  for (const k of ['terms', 'privacy', 'contact']) if (q.has(k)) return renderLegal(k);
   if (q.has('gift')) { try { sessionStorage.setItem('bayam.gift', '1'); } catch (e) {} return renderHome(true); }
   if (q.has('t')) return renderTrack(q.get('t'));
   if (q.has('admin')) { if (!session) return renderLanding(); $('sign-out').hidden = false; $('sign-out').textContent = t('signOut'); return renderAdmin(); }
@@ -119,6 +120,7 @@ function renderLanding() {
       <p class="err" id="si-err"></p>
       <button type="submit" id="si-go">${t('sendCode')}</button>
       <p class="small muted" id="si-note"></p>
+      <p class="small muted" style="margin:6px 0 0"><a href="?terms">${t('termsLink')}</a> · <a href="?privacy">${t('privacyLink')}</a> · <a href="?contact">${t('contactLink')}</a></p>
     </form></div></section>`;
   let sent = false;
   $('signin').onsubmit = async e => {
@@ -155,7 +157,8 @@ function renderSignup() {
         <div><label for="su-hood">${t('hood')}</label><input id="su-hood" required minlength="2" maxlength="60" placeholder="Bonamoussadi"></div>
       </div>
       <label for="su-dep">${t('depositPct')}</label>${depSelect('su-dep', 20)}<p class="small muted">${t('depositHelp')}</p>
-      <p class="small muted">${t('agreeRules')} <button type="button" class="linkish" data-rules="1">${t('rules')}</button></p>
+      <label style="display:flex;gap:10px;align-items:flex-start;color:var(--ink);font-weight:400" class="small"><input id="su-ok" type="checkbox" required style="width:auto;min-height:0;margin-top:3px">
+        <span>${t('consentSeller')} <a href="?terms" target="_blank" rel="noopener">${t('termsLink')}</a>, <a href="?privacy" target="_blank" rel="noopener">${t('privacyLink')}</a> ${t('and')} <button type="button" class="linkish" data-rules="1">${t('rules')}</button>.</span></label>
       <p class="err" id="su-err"></p>
       <button type="submit" id="su-go">${t('createShop')}</button>
     </form></div></main>`;
@@ -852,8 +855,13 @@ function viewSettings() {
 
 /* ---------- buyer home (browse) ---------- */
 let H = null;
+function renderLegal(kind) {
+  const L = window.BAYAM_LEGAL, l = lang === 'fr' ? 'fr' : 'en';
+  document.title = ({ terms: t('termsLink'), privacy: t('privacyLink'), contact: t('contactLink') })[kind] + ' · Bayam';
+  root.innerHTML = `<main class="wrap legal" style="max-width:760px">${L[kind][l]}${kind !== 'contact' ? `<p class="small muted" style="margin-top:24px">${L.updated[l]}</p>` : ''}</main>${footer()}`;
+}
 function footer() {
-  return `<footer class="site"><div class="wrap"><a href="./">Bayam</a><a href="?sell">${t('startSelling')}</a><a href="?t=">${t('trackLink')}</a><a href="?fav">${t('favourites')}${favs().length ? ' (' + favs().length + ')' : ''}</a><a href="?gift">${t('giftLink')}</a><button type="button" class="linkish" data-rules="1">${t('rules')}</button></div></footer>`;
+  return `<footer class="site"><div class="wrap"><a href="./">Bayam</a><a href="?sell">${t('startSelling')}</a><a href="?t=">${t('trackLink')}</a><a href="?fav">${t('favourites')}${favs().length ? ' (' + favs().length + ')' : ''}</a><a href="?gift">${t('giftLink')}</a><button type="button" class="linkish" data-rules="1">${t('rules')}</button><a href="?terms">${t('termsLink')}</a><a href="?privacy">${t('privacyLink')}</a><a href="?contact">${t('contactLink')}</a></div></footer>`;
 }
 function prodCard(p) {
   return `<div class="card prod"><a class="prod-link" href="?p=${encodeURIComponent(p.id)}">${thumb(p)}
@@ -1241,6 +1249,8 @@ function orderDialog(s, p, va) {
     <div class="sum"><div><span>${esc(p.name)}${va ? ' · ' + esc(vLabel(va)) : ''}</span><span>${fmt(p.price)}</span></div><div class="muted"><span>${t('depositNow', { pct: s.deposit_percent || 20 })}</span><span>≈ ${fmt(depOf(p.price, s.deposit_percent))}</span></div></div>
     ${faresLine(s) ? `<p class="small muted">${faresLine(s)}</p>` : ''}
     <p class="err" id="o-err"></p>
+    <label style="display:flex;gap:10px;align-items:flex-start;color:var(--ink);font-weight:400;margin-top:8px" class="small"><input id="o-ok" type="checkbox" required style="width:auto;min-height:0;margin-top:3px">
+      <span>${t('consentBuyer')} <a href="?terms" target="_blank" rel="noopener">${t('termsLink')}</a> · <a href="?privacy" target="_blank" rel="noopener">${t('privacyLink')}</a></span></label>
     <div class="row" style="justify-content:flex-end"><button type="button" class="ghost" id="o-x">${t('close')}</button><button type="submit" id="o-go">${t('placeOrder')}</button></div>`;
   let giftMode = false; try { giftMode = sessionStorage.getItem('bayam.gift') === '1'; } catch (x) {}
   $('o-x').onclick = () => $('dlg').close();
