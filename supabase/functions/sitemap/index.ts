@@ -1,7 +1,7 @@
-// Live sitemap of Bayam's public shops and products, for Google and other search engines.
-// Named in https://bayam.ayongnestudio.com/robots.txt. Reads with the public (anon) key,
+// Live sitemap of Boutikwat's public shops and products, for Google and other search engines.
+// Named in https://boutikwat.ayongnestudio.com/robots.txt. Reads with the public (anon) key,
 // and the database function sitemap_entries() lists only public shops and their approved, active products.
-const SITE = 'https://bayam.ayongnestudio.com/';
+const SITE = 'https://boutikwat.ayongnestudio.com/';
 const URL_ = Deno.env.get('SUPABASE_URL')!;
 const KEY = Deno.env.get('SUPABASE_ANON_KEY')!;
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bayam shop kit</title>
+<title>Boutikwat shop kit</title>
 <meta name="claude:search" content="A working prototype of a WhatsApp shop kit for young online sellers. Sellers add products, make shareable product cards for WhatsApp Status or TikTok, take mobile-money deposits, track orders, book moto delivery riders, run timed drops and climb a neighbourhood leaderboard. Bold coral and yellow app with a seller view and a buyer storefront view, in French or English. Similar to Selar, Bumpa or a Shopify-style link-in-bio store.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -51,7 +51,7 @@ header p{font-size:17px;max-width:46ch;margin:12px 0 18px;opacity:.95}
   <div class="wrap">
     <div>
       <h1>Your shop, on WhatsApp, in one link</h1>
-      <p>Bayam gives young sellers a free shop link, product cards for Status and TikTok, mobile-money deposits and one-tap moto delivery.</p>
+      <p>Boutikwat gives young sellers a free shop link, product cards for Status and TikTok, mobile-money deposits and one-tap moto delivery.</p>
       <div class="mode" role="group" aria-label="View">
         <button id="m-seller" aria-pressed="true">Seller view</button>
         <button id="m-buyer" aria-pressed="false">Buyer view</button>
@@ -67,7 +67,7 @@ header p{font-size:17px;max-width:46ch;margin:12px 0 18px;opacity:.95}
         <div><b id="h-orders">0</b><span>open orders</span></div>
         <div><b id="h-streak">0</b><span>day sales streak</span></div>
       </div>
-      <div class="link-box"><code id="shop-link">bayam.cm/s/…</code><button id="copy-link" class="sun">Copy</button></div>
+      <div class="link-box"><code id="shop-link">boutikwat.ayongnestudio.com/?s=…</code><button id="copy-link" class="sun">Copy</button></div>
       <div class="sample">Prototype with sample shop data. Payments and rider booking are simulated.</div>
     </div>
   </div>
@@ -342,7 +342,7 @@ dialog form{padding:22px}
 /* ---------- language ---------- */
 const FR={
 'Your shop, on WhatsApp, in one link':'Ta boutique sur WhatsApp, en un seul lien',
-'Bayam gives young sellers a free shop link, product cards for Status and TikTok, mobile-money deposits and one-tap moto delivery.':'Bayam donne aux jeunes vendeurs un lien de boutique gratuit, des visuels produits pour le Statut et TikTok, des acomptes par mobile money et la livraison à moto en un clic.',
+'Boutikwat gives young sellers a free shop link, product cards for Status and TikTok, mobile-money deposits and one-tap moto delivery.':'Boutikwat donne aux jeunes vendeurs un lien de boutique gratuit, des visuels produits pour le Statut et TikTok, des acomptes par mobile money et la livraison à moto en un clic.',
 'Seller view':'Vue vendeur','Buyer view':'Vue acheteur',
 'FCFA sold this week':'FCFA vendus cette semaine','open orders':'commandes en cours','day sales streak':'jours de ventes d’affilée',
 'Copy':'Copier',
@@ -453,7 +453,7 @@ function streak(){
   while(set.has(day(t))){n++;t-=D}
   return n;
 }
-function link(){return 'bayam.cm/s/'+S.shop.handle}
+function link(){return 'boutikwat.ayongnestudio.com/?s='+S.shop.handle}
 
 /* ---------- tabs ---------- */
 const TABS=()=>({seller:[['products',tr('Products','Produits')],['cards',tr('Card maker','Visuels')],['orders',tr('Orders','Commandes')],['drops','Drops'],['leader',tr('Leaderboard','Classement')],['grow',tr('Grow','Croissance')]],buyer:[['store',tr('Storefront','Boutique')]]});

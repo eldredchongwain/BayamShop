@@ -1,5 +1,5 @@
 {
-/* Bayam web app: seller dashboard (?), public shop (?s=handle), order tracking (?t=CODE). */
+/* Boutikwat web app: seller dashboard (?), public shop (?s=handle), order tracking (?t=CODE). */
 const cfg = window.BAYAM_CONFIG;
 const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey);
 const $ = id => document.getElementById(id);
@@ -368,7 +368,7 @@ function viewCards() {
   $('c-dl').onclick = async () => {
     try {
       const b = await toBlob(); const a = document.createElement('a');
-      a.href = URL.createObjectURL(b); a.download = 'bayam-' + slug(me.products.find(x => x.id === me.card.pid).name) + '.png';
+      a.href = URL.createObjectURL(b); a.download = 'boutikwat-' + slug(me.products.find(x => x.id === me.card.pid).name) + '.png';
       document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
       $('c-msg').textContent = t('downloaded');
     } catch (e) { $('c-msg').textContent = t('e_card'); }
@@ -377,7 +377,7 @@ function viewCards() {
   if (navigator.canShare && navigator.canShare({ files: [probe] })) {
     $('c-share').hidden = false;
     $('c-share').onclick = async () => {
-      try { const b = await toBlob(); await navigator.share({ files: [new File([b], 'bayam.png', { type: 'image/png' })], text: $('c-cap').value }); }
+      try { const b = await toBlob(); await navigator.share({ files: [new File([b], 'boutikwat.png', { type: 'image/png' })], text: $('c-cap').value }); }
       catch (e) { if (e.name !== 'AbortError') $('c-msg').textContent = t('e_card'); }
     };
   }
@@ -389,16 +389,17 @@ function viewCards() {
       <p class="small muted" id="p-msg">${t('posterTip')}</p></div></div>`);
   const drawP = () => drawPoster($('pv'), me.shop, $('p-lang').value);
   drawP(); $('p-lang').onchange = drawP;
-  $('p-dl').onclick = () => $('pv').toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'bayam-affiche-' + me.shop.handle + '.png'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); $('p-msg').textContent = t('downloaded'); }, 'image/png');
+  $('p-dl').onclick = () => $('pv').toBlob(b => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'boutikwat-affiche-' + me.shop.handle + '.png'; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); $('p-msg').textContent = t('downloaded'); }, 'image/png');
   $('p-print').onclick = () => {
     const w = window.open('', '_blank'); if (!w) { $('p-msg').textContent = t('e_popup'); return; }
-    w.document.write(`<!doctype html><title>Bayam</title><style>@page{size:A4;margin:0}html,body{margin:0}img{width:100%;height:auto;display:block}</style><img src="${$('pv').toDataURL('image/png')}" onload="setTimeout(()=>print(),200)">`);
+    w.document.write(`<!doctype html><title>Boutikwat</title><style>@page{size:A4;margin:0}html,body{margin:0}img{width:100%;height:auto;display:block}</style><img src="${$('pv').toDataURL('image/png')}" onload="setTimeout(()=>print(),200)">`);
     w.document.close();
   };
 }
-/* Bayam logo drawn as shapes (white version, for coral backgrounds). Same paths as logo-white.svg. */
-const LOGO_W = 396;
-const LOGO_WORD = 'M150.916 77.404Q145.612 77.404 141.673 75.22Q137.734 73.036 135.55 68.824Q134.848 67.576 134.38 66.172V76.0H123.148V19.060000000000002H137.344V39.418Q139.45 35.986 142.726 33.958Q146.548 31.695999999999998 151.618 31.695999999999998Q155.986 31.695999999999998 159.49599999999998 33.295Q163.006 34.894 165.46300000000002 37.819Q167.92000000000002 40.744 169.246 44.722Q170.572 48.7 170.572 53.458V55.33Q170.572 60.088 169.246 64.105Q167.92000000000002 68.122 165.346 71.125Q162.772 74.128 159.14499999999998 75.76599999999999Q155.518 77.404 150.916 77.404ZM146.86 65.70400000000001Q149.668 65.70400000000001 151.813 64.261Q153.958 62.818 155.167 60.244Q156.376 57.67 156.376 54.394Q156.376 51.04 155.167 48.583Q153.958 46.126000000000005 151.852 44.761Q149.746 43.396 146.86 43.396Q144.286 43.396 142.063 44.566Q139.84 45.736000000000004 138.436 47.998000000000005Q137.032 50.260000000000005 137.032 53.458V56.11Q137.032 59.152 138.514 61.297Q139.996 63.442 142.258 64.57300000000001Q144.52 65.70400000000001 146.86 65.70400000000001Z M204.42399999999998 76.0V67.966Q203.956 69.44800000000001 203.254 70.696Q201.45999999999998 73.816 198.379 75.45400000000001Q195.298 77.092 190.774 77.092Q186.25 77.092 182.74 75.45400000000001Q179.23 73.816 177.24099999999999 70.735Q175.25199999999998 67.654 175.25199999999998 63.364000000000004Q175.25199999999998 58.528 177.82599999999996 55.525Q180.39999999999998 52.522 184.92399999999998 51.117999999999995Q189.44799999999998 49.714 195.298 49.714H202.084Q202.084 46.906 200.75799999999998 45.424Q199.35399999999998 44.019999999999996 196.23399999999998 44.019999999999996Q194.75199999999998 44.019999999999996 191.86599999999999 44.098Q188.98 44.176 185.78199999999998 44.332Q182.584 44.488 179.932 44.644V32.788Q181.804 32.632 184.378 32.476Q186.952 32.32 189.721 32.242000000000004Q192.48999999999998 32.164 194.82999999999998 32.164Q201.45999999999998 32.164 206.101 34.114000000000004Q210.742 36.064 213.199 39.964Q215.656 43.864 215.656 49.870000000000005V76.0ZM202.084 57.046H195.298Q192.41199999999998 57.046 190.85199999999998 58.489000000000004Q189.292 59.932 189.292 62.35Q189.292 64.69 190.85199999999998 66.133Q192.41199999999998 67.576 195.298 67.576Q197.17 67.576 198.613 66.913Q200.05599999999998 66.25 200.992 64.612Q201.928 62.974000000000004 202.084 60.088Z M225.484 93.16V81.304H235.39Q237.184 81.304 238.43200000000002 80.836Q239.68 80.368 240.46 79.315Q241.24 78.262 241.63 76.39L241.942 75.064H232.582L220.024 32.944H234.22L242.956 64.144H244.36L251.302 32.944H264.718L253.40800000000002 79.12Q252.16 84.424 249.937 87.505Q247.714 90.586 243.853 91.87299999999999Q239.992 93.16 233.83 93.16Z M296.22999999999996 76.0V67.966Q295.76199999999994 69.44800000000001 295.05999999999995 70.696Q293.26599999999996 73.816 290.18499999999995 75.45400000000001Q287.104 77.092 282.58 77.092Q278.056 77.092 274.54599999999994 75.45400000000001Q271.03599999999994 73.816 269.04699999999997 70.735Q267.058 67.654 267.058 63.364000000000004Q267.058 58.528 269.63199999999995 55.525Q272.20599999999996 52.522 276.72999999999996 51.117999999999995Q281.25399999999996 49.714 287.104 49.714H293.89Q293.89 46.906 292.56399999999996 45.424Q291.15999999999997 44.019999999999996 288.03999999999996 44.019999999999996Q286.558 44.019999999999996 283.67199999999997 44.098Q280.78599999999994 44.176 277.58799999999997 44.332Q274.39 44.488 271.738 44.644V32.788Q273.60999999999996 32.632 276.18399999999997 32.476Q278.758 32.32 281.527 32.242000000000004Q284.296 32.164 286.63599999999997 32.164Q293.26599999999996 32.164 297.907 34.114000000000004Q302.548 36.064 305.005 39.964Q307.462 43.864 307.462 49.870000000000005V76.0ZM293.89 57.046H287.104Q284.21799999999996 57.046 282.65799999999996 58.489000000000004Q281.09799999999996 59.932 281.09799999999996 62.35Q281.09799999999996 64.69 282.65799999999996 66.133Q284.21799999999996 67.576 287.104 67.576Q288.976 67.576 290.419 66.913Q291.86199999999997 66.25 292.798 64.612Q293.734 62.974000000000004 293.89 60.088Z M316.978 76.0V32.944H328.21V44.176Q328.59999999999997 42.148 329.30199999999996 40.354Q330.94 35.986 334.216 33.763Q337.49199999999996 31.54 342.25 31.54H342.87399999999997Q347.71 31.54 350.947 33.763Q354.18399999999997 35.986 355.9 40.354Q355.9 40.432 355.9 40.51Q355.9 40.432 355.978 40.354Q357.616 35.986 360.892 33.763Q364.168 31.54 368.926 31.54H369.54999999999995Q374.38599999999997 31.54 377.70099999999996 33.763Q381.01599999999996 35.986 382.77099999999996 40.393Q384.52599999999995 44.8 384.52599999999995 51.507999999999996V76.0H370.33V51.117999999999995Q370.33 48.153999999999996 368.731 46.165Q367.132 44.176 364.168 44.176Q361.204 44.176 359.527 46.165Q357.84999999999997 48.153999999999996 357.84999999999997 51.274V76.0H343.654V51.117999999999995Q343.654 48.153999999999996 342.05499999999995 46.165Q340.45599999999996 44.176 337.49199999999996 44.176Q334.52799999999996 44.176 332.851 46.165Q331.174 48.153999999999996 331.174 51.274V76.0Z';
+/* Boutikwat logo drawn as shapes (white version, for coral backgrounds). Same paths as logo-white.svg. */
+const LOGO_W = 551;
+const LOGO_BOUTI = 'M150.92 77.40Q145.61 77.40 141.67 75.22Q137.73 73.04 135.51 68.82Q133.29 64.61 133.13 58.53H134.38V76.0H123.15V19.06H137.34V48.39L134.22 51.51Q134.46 45.19 136.64 40.74Q138.83 36.30 142.69 34.00Q146.55 31.70 151.62 31.70Q155.99 31.70 159.50 33.30Q163.01 34.89 165.46 37.82Q167.92 40.74 169.25 44.72Q170.57 48.7 170.57 53.46V55.33Q170.57 60.09 169.25 64.11Q167.92 68.12 165.35 71.12Q162.77 74.13 159.14 75.77Q155.52 77.40 150.92 77.40ZM146.86 65.70Q149.67 65.70 151.81 64.26Q153.96 62.82 155.17 60.24Q156.38 57.67 156.38 54.39Q156.38 51.04 155.17 48.58Q153.96 46.13 151.85 44.76Q149.75 43.40 146.86 43.40Q144.29 43.40 142.06 44.57Q139.84 45.74 138.44 48.00Q137.03 50.26 137.03 53.46V56.11Q137.03 59.15 138.51 61.30Q140.00 63.44 142.26 64.57Q144.52 65.70 146.86 65.70Z M199.82 77.56Q194.13 77.56 189.68 75.84Q185.24 74.13 182.15 71.09Q179.07 68.04 177.47 64.07Q175.88 60.09 175.88 55.56V53.69Q175.88 49.01 177.55 44.96Q179.23 40.9 182.35 37.86Q185.47 34.82 189.92 33.1Q194.36 31.38 199.82 31.38Q205.36 31.38 209.77 33.1Q214.17 34.82 217.29 37.86Q220.41 40.9 222.09 44.96Q223.77 49.01 223.77 53.69V55.56Q223.77 60.09 222.17 64.07Q220.57 68.04 217.49 71.09Q214.41 74.13 209.96 75.84Q205.52 77.56 199.82 77.56ZM199.82 65.70Q203.10 65.70 205.24 64.30Q207.39 62.90 208.48 60.36Q209.57 57.83 209.57 54.63Q209.57 51.27 208.44 48.74Q207.31 46.20 205.13 44.72Q202.94 43.24 199.82 43.24Q196.70 43.24 194.52 44.72Q192.33 46.20 191.20 48.74Q190.07 51.27 190.07 54.63Q190.07 57.83 191.16 60.36Q192.26 62.90 194.44 64.30Q196.62 65.70 199.82 65.70Z M246.00 77.40Q238.67 77.40 234.65 72.61Q230.63 67.81 230.63 57.90V32.94H244.83V58.29Q244.83 61.18 246.54 62.97Q248.26 64.77 251.15 64.77Q254.03 64.77 255.83 62.97Q257.62 61.18 257.62 58.14V32.94H271.82V76.0H260.58V57.90H261.36Q261.36 64.53 259.69 68.86Q258.01 73.19 254.73 75.30Q251.46 77.40 246.62 77.40Z M302.78 76.62Q295.76 76.62 291.59 74.91Q287.42 73.19 285.54 69.21Q283.67 65.24 283.67 58.45L283.75 21.71H296.85L296.78 58.84Q296.78 61.73 298.30 63.25Q299.82 64.77 302.70 64.77H308.63V76.62ZM277.43 43.24V32.94H308.63V43.24Z M318.30 76.0V32.94H332.5V76.0ZM312.84 43.24V32.94H332.5V43.24ZM324.15 29.51Q320.25 29.51 318.42 27.52Q316.59 25.53 316.59 22.41Q316.59 19.29 318.42 17.30Q320.25 15.32 324.08 15.32Q327.98 15.32 329.77 17.30Q331.56 19.29 331.56 22.41Q331.56 25.53 329.77 27.52Q327.98 29.51 324.15 29.51Z';
+const LOGO_KWAT = 'M373.53 76.0 360.81 55.88H355.04L371.89 32.94H386.71L370.72 54.55V47.69L389.36 76.0ZM342.95 76.0V19.06H357.15V76.0Z M411.36 76.0 419.00 34.35H433.82L442.56 76.0H431.79L422.75 34.66H429.30L421.03 76.0ZM408.71 76.0 408.63 64.14H417.21L417.29 76.0ZM401.76 76.0 390.45 32.94H404.34L414.79 76.0ZM435.62 76.0 435.69 64.14H444.27L444.20 76.0ZM439.05 76.0 448.49 32.94H461.43L451.14 76.0Z M494.35 76.0V63.36H492.01V49.87Q492.01 46.91 490.64 45.46Q489.28 44.02 486.16 44.02Q484.68 44.02 481.79 44.10Q478.91 44.18 475.71 44.33Q472.51 44.49 469.86 44.64V32.79Q471.73 32.63 474.30 32.48Q476.88 32.32 479.65 32.24Q482.42 32.16 484.76 32.16Q491.39 32.16 496.03 34.11Q500.67 36.06 503.12 39.96Q505.58 43.86 505.58 49.87V76.0ZM480.7 77.09Q476.18 77.09 472.67 75.45Q469.16 73.82 467.17 70.73Q465.18 67.65 465.18 63.36Q465.18 58.53 467.75 55.52Q470.33 52.52 474.85 51.12Q479.37 49.71 485.22 49.71H493.57V57.05H485.22Q482.34 57.05 480.78 58.49Q479.22 59.93 479.22 62.35Q479.22 64.69 480.78 66.13Q482.34 67.58 485.22 67.58Q487.10 67.58 488.54 66.91Q489.98 66.25 490.92 64.61Q491.85 62.97 492.01 60.09L495.29 63.21Q494.90 67.65 493.14 70.73Q491.39 73.82 488.30 75.45Q485.22 77.09 480.7 77.09Z M535.61 76.62Q528.59 76.62 524.42 74.91Q520.25 73.19 518.37 69.21Q516.50 65.24 516.50 58.45L516.58 21.71H529.68L529.61 58.84Q529.61 61.73 531.13 63.25Q532.65 64.77 535.53 64.77H541.46V76.62ZM510.26 43.24V32.94H541.46V43.24Z';
 function drawLogo(ctx, cx, top, h) {
   const k = h / 100, x0 = cx - LOGO_W * k / 2;
   ctx.save(); ctx.translate(x0, top); ctx.scale(k, k);
@@ -406,8 +407,9 @@ function drawLogo(ctx, cx, top, h) {
   ctx.strokeStyle = '#e9482c'; ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.stroke(new Path2D('M38 41v-5a12 12 0 0 1 24 0v5'));
   ctx.fillStyle = '#e9482c'; ctx.fill(new Path2D('M30 37h40a7 7 0 0 1 7 7.4l-1.6 26A8 8 0 0 1 67.4 78H41l-12 10 2.3-10.4A8 8 0 0 1 24.6 70.4L23 44.4A7 7 0 0 1 30 37z'));
   ctx.strokeStyle = '#fff'; ctx.lineWidth = 5.5; ctx.stroke(new Path2D('M39.5 56.5q10.5 9.5 21 0'));
-  ctx.fillStyle = '#ffc21a'; ctx.fill(new Path2D('M78 15q1.6 7.4 9 9q-7.4 1.6-9 9q-1.6-7.4-9-9q7.4-1.6 9-9z'));
-  ctx.fillStyle = '#fff'; ctx.fill(new Path2D(LOGO_WORD));
+  ctx.strokeStyle = ctx.fillStyle = '#ffc21a'; ctx.lineWidth = 2.6; ctx.globalAlpha = .75; ctx.beginPath(); ctx.arc(79, 23, 9.5, 0, 7); ctx.stroke();
+  ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(79, 23, 5.2, 0, 7); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.fill(new Path2D(LOGO_BOUTI)); ctx.fillStyle = '#ffc21a'; ctx.fill(new Path2D(LOGO_KWAT));
   ctx.restore();
 }
 async function drawPoster(cv, s, mode) {
@@ -661,7 +663,7 @@ async function downloadCsv(from, to) {
   for (const x of xs || []) rows.push([x.spent_on, t('csvExpense'), t('cat_' + x.category), 0, 0, 0, x.amount, -x.amount, x.note || '']);
   const csv = '\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-  a.download = `bayam-${slug(me.shop.name)}-${from}-${to}.csv`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  a.download = `boutikwat-${slug(me.shop.name)}-${from}-${to}.csv`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 
 /* drops */
@@ -872,11 +874,11 @@ function viewSettings() {
 let H = null;
 function renderLegal(kind) {
   const L = window.BAYAM_LEGAL, l = lang === 'fr' ? 'fr' : 'en';
-  setMeta(({ terms: t('termsLink'), privacy: t('privacyLink'), contact: t('contactLink') })[kind] + ' · Bayam', '', '?' + kind);
+  setMeta(({ terms: t('termsLink'), privacy: t('privacyLink'), contact: t('contactLink') })[kind] + ' · Boutikwat', '', '?' + kind);
   root.innerHTML = `<main class="wrap legal" style="max-width:760px">${L[kind][l]}${kind !== 'contact' ? `<p class="small muted" style="margin-top:24px">${L.updated[l]}</p>` : ''}</main>${footer()}`;
 }
 function footer() {
-  return `<footer class="site"><div class="wrap"><a href="./">Bayam</a><a href="./#how">${t('howLink')}</a><a href="?sell">${t('startSelling')}</a><a href="?t=">${t('trackLink')}</a><a href="?fav">${t('favourites')}${favs().length ? ' (' + favs().length + ')' : ''}</a><a href="?gift">${t('giftLink')}</a><button type="button" class="linkish" data-rules="1">${t('rules')}</button><a href="?terms">${t('termsLink')}</a><a href="?privacy">${t('privacyLink')}</a><a href="?contact">${t('contactLink')}</a></div></footer>`;
+  return `<footer class="site"><div class="wrap"><a href="./">Boutikwat</a><a href="./#how">${t('howLink')}</a><a href="?sell">${t('startSelling')}</a><a href="?t=">${t('trackLink')}</a><a href="?fav">${t('favourites')}${favs().length ? ' (' + favs().length + ')' : ''}</a><a href="?gift">${t('giftLink')}</a><button type="button" class="linkish" data-rules="1">${t('rules')}</button><a href="?terms">${t('termsLink')}</a><a href="?privacy">${t('privacyLink')}</a><a href="?contact">${t('contactLink')}</a></div></footer>`;
 }
 function prodCard(p) {
   return `<div class="card prod"><a class="prod-link" href="?p=${encodeURIComponent(p.id)}">${thumb(p)}
@@ -900,7 +902,7 @@ function howItWorks() {
     <p class="small muted how-note">${t('howNote')}</p></section>`;
 }
 async function renderHome(gift) {
-  setMeta(gift ? t('giftTitle') + ' · Bayam' : t('metaHomeTitle'), gift ? t('giftText') : t('metaHome'), gift ? '?gift' : '');
+  setMeta(gift ? t('giftTitle') + ' · Boutikwat' : t('metaHomeTitle'), gift ? t('giftText') : t('metaHome'), gift ? '?gift' : '');
   if (!H) { let city = ''; try { city = localStorage.getItem('bayam.city') || ''; } catch (e) {}
     const up = new URLSearchParams(location.search);  // ?q=wig&city=Douala&cat=beauty opens the home page already searched
     if (CITIES.includes(up.get('city'))) city = up.get('city');
@@ -960,7 +962,7 @@ async function renderHome(gift) {
 }
 
 /* ---------- search engines: page title, description, canonical address, structured data ---------- */
-const SITE_URL = 'https://bayam.ayongnestudio.com/';
+const SITE_URL = 'https://boutikwat.ayongnestudio.com/';
 function setMeta(title, desc, path, image, ld) {
   document.title = title;
   const put = (sel, make, attr, val) => { let el = document.head.querySelector(sel); if (!el) { el = make(); document.head.appendChild(el); } el.setAttribute(attr, val); };
@@ -1109,7 +1111,7 @@ function bindRestock(p, va) {
   };
 }
 async function renderFavs() {
-  document.title = t('favourites') + ' · Bayam';
+  document.title = t('favourites') + ' · Boutikwat';
   const ids = favs();
   root.innerHTML = `<main class="wrap"><h2>${t('favourites')}</h2><p class="muted small">${t('favsHelp')}</p><div class="grid3 shop-prods" id="fv"><p class="muted">…</p></div></main>${footer()}`;
   if (!ids.length) { $('fv').innerHTML = `<div class="empty" style="grid-column:1/-1">${t('noFavs')}<br><a href="./">${t('backHome')}</a></div>`; return; }
@@ -1127,9 +1129,9 @@ const dt = d => d ? new Date(d).toLocaleString(loc(), { day: 'numeric', month: '
 const dd = d => d ? new Date(d).toLocaleDateString(loc(), { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 let ADM = { tab: 'review', q: '' };
 async function renderAdmin() {
-  document.title = 'Admin · Bayam';
+  document.title = 'Admin · Boutikwat';
   const { data: ok } = await sb.rpc('is_admin');
-  if (!ok) { root.innerHTML = `<main class="wrap"><div class="empty">${A('This page is for Bayam admins only.', 'Cette page est réservée aux administrateurs de Bayam.')}<br><a href="./">${t('backHome')}</a></div></main>`; return; }
+  if (!ok) { root.innerHTML = `<main class="wrap"><div class="empty">${A('This page is for Boutikwat admins only.', 'Cette page est réservée aux administrateurs de Boutikwat.')}<br><a href="./">${t('backHome')}</a></div></main>`; return; }
   const { data: o, error } = await sb.rpc('admin_overview');
   if (error) { root.innerHTML = `<main class="wrap"><p class="err">${esc(errText(error))}</p></main>`; return; }
   const tabs = [['review', A('To check', 'À vérifier'), o.to_review], ['requests', A('Plan requests', 'Demandes'), o.open_requests], ['payments', A('Payments', 'Paiements')], ['shops', A('Shops', 'Boutiques')], ['reports', A('Reports', 'Signalements'), o.hidden_shops]];
@@ -1163,7 +1165,7 @@ async function admReview() {
         <div class="small muted"><a href="?s=${encodeURIComponent(p.handle)}" target="_blank" rel="noopener">${esc(p.shop_name)}</a> · ${dt(p.created_at)}</div>
         <div class="small">${A('Flagged words', 'Mots repérés')}: ${why(p.review_reason)}</div></div>
       <div class="acts"><button class="ok" data-approve="${p.id}">${A('Approve', 'Approuver')}</button><button class="ghost" data-reject="${p.id}">${A('Reject', 'Refuser')}</button>
-        <a class="small" target="_blank" rel="noopener" href="${esc(waLink(p.phone, A(`Hello ${p.shop_name}, about your product "${p.name}" on Bayam:`, `Bonjour ${p.shop_name}, à propos de ton produit « ${p.name} » sur Bayam :`)))}">WhatsApp</a></div></div>`).join('') || `<div class="empty">${A('Nothing to check.', 'Rien à vérifier.')}</div>`}</div>`;
+        <a class="small" target="_blank" rel="noopener" href="${esc(waLink(p.phone, A(`Hello ${p.shop_name}, about your product "${p.name}" on Boutikwat:`, `Bonjour ${p.shop_name}, à propos de ton produit « ${p.name} » sur Boutikwat :`)))}">WhatsApp</a></div></div>`).join('') || `<div class="empty">${A('Nothing to check.', 'Rien à vérifier.')}</div>`}</div>`;
   v.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.approve) admAct('admin_review_decide', { p_product: b.dataset.approve, p_approve: true });
@@ -1176,7 +1178,7 @@ async function admRequests() {
     <div class="grid3" style="grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr))">${(data || []).map(r => `<div class="card order">
       <div class="top"><div><strong>${esc(r.shop_name)}</strong><div class="small muted"><a href="?s=${encodeURIComponent(r.handle)}" target="_blank" rel="noopener">${esc(r.handle)}</a> · ${dt(r.created_at)}</div></div><span class="pill sun">${planName(r.plan)}</span></div>
       <div class="small">${A('Now on', 'Actuellement')} ${planName(r.current_plan)}${r.current_plan !== 'free' && r.plan_until ? ' · ' + t('until', { d: dd(r.plan_until) }) : ''}</div>
-      <div class="row"><a class="pill ok" style="min-height:36px;padding:0 12px;text-decoration:none" target="_blank" rel="noopener" href="${esc(waLink(r.phone, A(`Hello ${r.shop_name}! Thanks for choosing Bayam ${planName(r.plan)}.`, `Bonjour ${r.shop_name} ! Merci d’avoir choisi Bayam ${planName(r.plan)}.`)))}">WhatsApp</a></div>
+      <div class="row"><a class="pill ok" style="min-height:36px;padding:0 12px;text-decoration:none" target="_blank" rel="noopener" href="${esc(waLink(r.phone, A(`Hello ${r.shop_name}! Thanks for choosing Boutikwat ${planName(r.plan)}.`, `Bonjour ${r.shop_name} ! Merci d’avoir choisi Boutikwat ${planName(r.plan)}.`)))}">WhatsApp</a></div>
       <div class="row">${monthsSel(r.id)}<button data-activate="${r.id}" data-shop="${r.shop_id}" data-plan="${r.plan}">${A('Activate', 'Activer')}</button><button class="ghost" data-dismiss="${r.id}">${A('Dismiss', 'Ignorer')}</button></div></div>`).join('') || `<div class="empty">${A('No open requests.', 'Aucune demande en attente.')}</div>`}</div>`;
   v.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -1258,7 +1260,7 @@ function rulesDialog() {
 async function renderShop(handle) {
   const { data: s } = await sb.from('shops').select('*').eq('handle', handle.toLowerCase()).maybeSingle();
   if (!s) { root.innerHTML = `<main class="wrap"><div class="empty">${t('noShop')}</div></main>`; return; }
-  setMeta(s.name + ' · Bayam', t('metaShop', { shop: s.name, place: s.hood + ', ' + s.city }), '?s=' + encodeURIComponent(s.handle), '',
+  setMeta(s.name + ' · Boutikwat', t('metaShop', { shop: s.name, place: s.hood + ', ' + s.city }), '?s=' + encodeURIComponent(s.handle), '',
     { '@context': 'https://schema.org', '@type': 'Store', name: s.name, url: SITE_URL + '?s=' + encodeURIComponent(s.handle),
       address: { '@type': 'PostalAddress', addressLocality: s.city, streetAddress: s.hood, addressCountry: 'CM' } });
   const [{ data: prods }, { data: stats }, { data: revs }, { data: drops }] = await Promise.all([

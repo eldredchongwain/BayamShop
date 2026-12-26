@@ -1,4 +1,4 @@
-// Bayam plan payments: Pro / Premium by card, MTN MoMo or Orange Money.
+// Boutikwat plan payments: Pro / Premium by card, MTN MoMo or Orange Money.
 // Providers: Stripe (card, monthly auto-renew), Notch Pay (MTN / Orange prompt on the phone),
 // Flutterwave (hosted checkout: card and MTN / Orange, 1-12 months at once).
 //
@@ -19,8 +19,8 @@
 // deno-lint-ignore no-explicit-any
 const g: any = globalThis;
 export const env = (k: string): string => String((g.Deno ? g.Deno.env.get(k) : g.process?.env?.[k]) ?? '').trim(); // ignore stray spaces / line breaks in pasted keys
-// Send sellers back to the Bayam address they paid from (only these are allowed).
-const SITES = ['https://bayam.ayongnestudio.com', 'https://bayamshop.pages.dev'];
+// Send sellers back to the Boutikwat address they paid from (only these are allowed).
+const SITES = ['https://boutikwat.ayongnestudio.com', 'https://bayam.ayongnestudio.com', 'https://bayamshop.pages.dev'];
 let reqOrigin = '';
 const SITE = () => (SITES.includes(reqOrigin) ? reqOrigin : '') || env('SITE_URL') || SITES[0];
 const PRICES: Record<string, number> = { pro: 2500, premium: 5000 };
@@ -212,7 +212,7 @@ async function checkout(req: Request) {
         payment_options: method === 'card' ? 'card' : 'mobilemoneyfranco',
         redirect_url: `${SITE()}/?sell&paid=${pay.id}`,
         customer: { email: user.email || `${shop.handle}@bayamshop.pages.dev`, name: shop.name, phonenumber: phone || undefined },
-        customizations: { title: 'Bayam', description: `Bayam ${plan === 'premium' ? 'Premium' : 'Pro'} · ${months} mois · ${shop.name}`.slice(0, 120) },
+        customizations: { title: 'Boutikwat', description: `Boutikwat ${plan === 'premium' ? 'Premium' : 'Pro'} · ${months} mois · ${shop.name}`.slice(0, 120) },
         meta: { payment_id: pay.id, shop_id: shop.id, plan, months },
       });
       const link = r?.data?.link;
@@ -228,7 +228,7 @@ async function checkout(req: Request) {
     if (shop.auto_renew && shop.stripe_subscription_id) return json({ error: 'already_subscribed' }, 400);
     const amount = PRICES[plan]; // card = monthly, renews by itself
     const [pay] = await db('payments', { method: 'POST', body: JSON.stringify({ shop_id: shop.id, plan, months: 1, amount, method, provider: 'stripe' }) });
-    const name = plan === 'premium' ? 'Bayam Premium' : 'Bayam Pro';
+    const name = plan === 'premium' ? 'Boutikwat Premium' : 'Boutikwat Pro';
     const params: Record<string, string> = {
       mode: 'subscription',
       client_reference_id: pay.id,
@@ -257,7 +257,7 @@ async function checkout(req: Request) {
   try {
     const init = await notch('payments', {
       amount, currency: 'XAF', reference: pay.id,
-      description: `Bayam ${plan === 'premium' ? 'Premium' : 'Pro'} · ${months} mois · ${shop.name}`.slice(0, 120),
+      description: `Boutikwat ${plan === 'premium' ? 'Premium' : 'Pro'} · ${months} mois · ${shop.name}`.slice(0, 120),
       customer: { name: shop.name, email: user.email || undefined, phone },
       callback: `${SITE()}/?sell&paid=${pay.id}`,
     });

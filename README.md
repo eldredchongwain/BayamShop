@@ -1,4 +1,6 @@
-# Bayam shop kit
+# Boutikwat shop kit
+
+> Called **Bayam** until December 2026. The old name stays in places that saved data depends on: the browser storage keys (`bayam.*`), `BAYAM_CONFIG`, the database, this repo's name and the Supabase project.
 
 A WhatsApp shop kit for young sellers in Cameroon, in French and English.
 
@@ -12,7 +14,7 @@ This repo holds two things:
 
 ## The real app
 
-**Anyone** (`/`): the home page is for buyers. Search (forgives typos and swapped letters, ignores accents, and knows French/English/Cameroonian words for the same thing, e.g. jupe = skirt, pagne = ankara), filter by city, neighbourhood, category and price, sort, see drops coming up, top sellers this week and new shops. Only in-stock products with a photo from shops that allow listing appear. Each product has its own page (`/?p=<id>`) with Order, Share on WhatsApp and Copy link; product cards made in the Card maker link straight to it. Buyers can report a shop; once 3 different people report a shop within 30 days it leaves the home page until reviewed (it still works by link). Bayam's rules list what can't be sold.
+**Anyone** (`/`): the home page is for buyers. Search (forgives typos and swapped letters, ignores accents, and knows French/English/Cameroonian words for the same thing, e.g. jupe = skirt, pagne = ankara), filter by city, neighbourhood, category and price, sort, see drops coming up, top sellers this week and new shops. Only in-stock products with a photo from shops that allow listing appear. Each product has its own page (`/?p=<id>`) with Order, Share on WhatsApp and Copy link; product cards made in the Card maker link straight to it. Buyers can report a shop; once 3 different people report a shop within 30 days it leaves the home page until reviewed (it still works by link). Boutikwat's rules list what can't be sold.
 
 Sellers reach their area with **Start selling / My shop** in the header (`/?sell`).
 
@@ -27,7 +29,7 @@ Sellers reach their area with **Start selling / My shop** in the header (`/?sell
 **Buyers** (no account needed, from any country)
 - Buyers in Cameroon use their mobile number. Buyers abroad (diaspora ordering for family) use their number with its country code and must add the name and Cameroon number of the person receiving it; the rider calls that person. They get a note on paying the deposit through a money-transfer app that sends to MoMo or Orange Money.
 - Shop page: `/?s=<shop-link>`. Shows products, rating, reviews, the next drop with "Remind me".
-- Ordering gives a tracking code and tells the buyer to send the deposit (each seller picks 10%, 20%, 30%, 50% or full payment; default 20%) to the seller's MoMo or Orange Money number. Bayam never holds the money (see the payments plan).
+- Ordering gives a tracking code and tells the buyer to send the deposit (each seller picks 10%, 20%, 30%, 50% or full payment; default 20%) to the seller's MoMo or Orange Money number. Boutikwat never holds the money (see the payments plan).
 - Tracking page: `/?t=<code>` plus the buyer's phone number. After delivery, it shows their referral code and lets them review.
 
 **Protection against fake orders:** a phone number can hold at most 2 unconfirmed orders per shop and place 5 orders an hour; one network address can place 10 orders an hour. Orders without a confirmed deposit expire after 4 hours (checked every 10 minutes) and their stock comes back; a seller can restore one if the deposit arrives late. Sellers can block a number from their shop.
@@ -71,7 +73,7 @@ Project: **BayamShop** (`tkgeuzmchtypmmpbyjkx`, region eu-west-3 Paris).
 | Home page and gift page | Listed | Listed | Featured strip |
 | Badge | none | Pro | Premium + priority WhatsApp support |
 
-A seller taps *Choose Pro / Premium* in the Grow tab. That saves a request in `plan_requests`. Until payments go through Bayam:
+A seller taps *Choose Pro / Premium* in the Grow tab. That saves a request in `plan_requests`. Until payments go through Boutikwat:
 
 1. See open requests in the Supabase SQL editor:
    `select s.handle, s.name, s.phone, r.plan, r.created_at from plan_requests r join shops s on s.id = r.shop_id where r.handled_at is null order by r.created_at;`
@@ -130,7 +132,7 @@ Limits: only names are checked, not photos, and misspellings can get through. Bu
 
 ## Addresses
 
-- Main address: **https://bayam.ayongnestudio.com** (Cloudflare Pages custom domain on ayongnestudio.com). https://bayamshop.pages.dev still works.
+- Main address: **https://boutikwat.ayongnestudio.com** (Cloudflare Pages custom domain on ayongnestudio.com). https://bayamshop.pages.dev still works.
 - Shop links, product links and QR posters use the address the seller is on, so sellers should use the main address.
 - Payment pages send the seller back to the address they paid from (only the two addresses above are accepted).
 - Email: admin@ayongnestudio.com forwards to ayongnestudio@gmail.com (Cloudflare Email Routing). Sign-in codes are sent by Brevo from admin@ayongnestudio.com (domain authenticated with DKIM and DMARC).
@@ -143,7 +145,7 @@ To review with a lawyer before launch: plan refunds, liability limit, retention 
 
 ## Logo
 
-Coral rounded square with a white shopping bag (chat-bubble tail for WhatsApp selling, a smile, a yellow sparkle) and the word "bayam" in Sora ExtraBold.
+Coral rounded square with a white shopping bag (chat-bubble tail for WhatsApp selling, a smile, and the Kwat pulse dot in yellow) and the word "boutikwat" in Sora ExtraBold, with "kwat" in its own colour. Made by `brand/make_boutikwat.py`.
 
 - `app/logo.svg` (dark text, for light backgrounds), `app/logo-white.svg` (for coral backgrounds), `app/logo-mark.svg` / `app/logo-mark-white.svg` (icon only)
 - `app/favicon.svg`, `favicon-32.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `manifest.webmanifest` (add to home screen), link preview image for WhatsApp
@@ -157,8 +159,8 @@ Coral rounded square with a white shopping bag (chat-bubble tail for WhatsApp se
 - Live sitemap of public shops and approved products: Supabase function `sitemap` (https://tkgeuzmchtypmmpbyjkx.supabase.co/functions/v1/sitemap), fed by the database function `sitemap_entries()` (migration 0019). Shops hidden by reports or unlisted, and products under review, are left out.
 - Each page sets its own title, description, canonical address and link-preview tags; shop pages add Store data and product pages Product data (price in XAF, in stock or not) for Google.
 - The home page reads `?q=`, `?city=` and `?cat=` (and keeps them in the address as you search), so searches can be shared and Google can show a search box. `?lang=fr` or `?lang=en` picks the language.
-- WhatsApp link previews still show the general Bayam preview for every page, because WhatsApp doesn't run the page's code. A Cloudflare Pages Function could fix that later.
+- WhatsApp link previews still show the general Boutikwat preview for every page, because WhatsApp doesn't run the page's code. A Cloudflare Pages Function could fix that later.
 
 ## How it works section
 
-The home page has a "How Bayam works" section (`#how`) with 4 steps to buy and 4 to sell, linked from the top of the home page and from the footer.
+The home page has a "How Boutikwat works" section (`#how`) with 4 steps to buy and 4 to sell, linked from the top of the home page and from the footer.
