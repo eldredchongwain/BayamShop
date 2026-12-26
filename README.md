@@ -164,3 +164,7 @@ Coral rounded square with a white shopping bag (chat-bubble tail for WhatsApp se
 ## How it works section
 
 The home page has a "How Boutikwat works" section (`#how`) with 4 steps to buy and 4 to sell, linked from the top of the home page and from the footer.
+
+## Publishing changes to the app
+
+Cloudflare lets browsers keep `.js`, `.css` and image files for 4 hours. When you change any of them, also change the `?v=` number on every file in `app/index.html`, so returning visitors get the new version at once.
