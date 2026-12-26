@@ -149,3 +149,16 @@ Coral rounded square with a white shopping bag (chat-bubble tail for WhatsApp se
 - `app/favicon.svg`, `favicon-32.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `manifest.webmanifest` (add to home screen), link preview image for WhatsApp
 - Colours: coral #e9482c, sun #ffc21a, ink #1d140e, cream #fff8f2
 - `brand/make_logo.py` regenerates everything; `brand/logo-preview.png` shows the versions
+
+## Search engines (SEO)
+
+- `app/robots.txt` lets search engines in, keeps admin, order tracking and favourites out, and names two sitemaps.
+- `app/sitemap.xml` lists the fixed pages (home, English home, sell, gift, terms, privacy, contact).
+- Live sitemap of public shops and approved products: Supabase function `sitemap` (https://tkgeuzmchtypmmpbyjkx.supabase.co/functions/v1/sitemap), fed by the database function `sitemap_entries()` (migration 0019). Shops hidden by reports or unlisted, and products under review, are left out.
+- Each page sets its own title, description, canonical address and link-preview tags; shop pages add Store data and product pages Product data (price in XAF, in stock or not) for Google.
+- The home page reads `?q=`, `?city=` and `?cat=` (and keeps them in the address as you search), so searches can be shared and Google can show a search box. `?lang=fr` or `?lang=en` picks the language.
+- WhatsApp link previews still show the general Bayam preview for every page, because WhatsApp doesn't run the page's code. A Cloudflare Pages Function could fix that later.
+
+## How it works section
+
+The home page has a "How Bayam works" section (`#how`) with 4 steps to buy and 4 to sell, linked from the top of the home page and from the footer.

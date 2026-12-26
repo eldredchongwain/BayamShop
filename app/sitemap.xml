@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Fixed pages. Shops and products are listed by the live sitemap named in robots.txt. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://bayam.ayongnestudio.com/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>
+  <url><loc>https://bayam.ayongnestudio.com/?sell</loc><changefreq>monthly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://bayam.ayongnestudio.com/?gift</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://bayam.ayongnestudio.com/?lang=en</loc><changefreq>daily</changefreq><priority>0.8</priority></url>
+  <url><loc>https://bayam.ayongnestudio.com/?terms</loc><changefreq>yearly</changefreq><priority>0.2</priority></url>
+  <url><loc>https://bayam.ayongnestudio.com/?privacy</loc><changefreq>yearly</changefreq><priority>0.2</priority></url>
+  <url><loc>https://bayam.ayongnestudio.com/?contact</loc><changefreq>yearly</changefreq><priority>0.3</priority></url>
+</urlset>

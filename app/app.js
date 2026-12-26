@@ -25,6 +25,7 @@ const PAY = {mtn_momo:'MTN MoMo', orange_money:'Orange Money'};
 /* ---------- language ---------- */
 let lang = 'fr';
 try { lang = localStorage.getItem('bayam.lang') || ((navigator.language || '').toLowerCase().startsWith('en') ? 'en' : 'fr'); } catch (e) {}
+{ const ul = new URLSearchParams(location.search).get('lang'); if (ul === 'fr' || ul === 'en') { lang = ul; try { localStorage.setItem('bayam.lang', ul); } catch (e) {} } }
 const t = (k, v = {}) => {
   const e = window.BAYAM_I18N[k];
   let s = e ? (lang === 'fr' ? e[1] : e[0]) : k;
@@ -871,11 +872,11 @@ function viewSettings() {
 let H = null;
 function renderLegal(kind) {
   const L = window.BAYAM_LEGAL, l = lang === 'fr' ? 'fr' : 'en';
-  document.title = ({ terms: t('termsLink'), privacy: t('privacyLink'), contact: t('contactLink') })[kind] + ' · Bayam';
+  setMeta(({ terms: t('termsLink'), privacy: t('privacyLink'), contact: t('contactLink') })[kind] + ' · Bayam', '', '?' + kind);
   root.innerHTML = `<main class="wrap legal" style="max-width:760px">${L[kind][l]}${kind !== 'contact' ? `<p class="small muted" style="margin-top:24px">${L.updated[l]}</p>` : ''}</main>${footer()}`;
 }
 function footer() {
-  return `<footer class="site"><div class="wrap"><a href="./">Bayam</a><a href="?sell">${t('startSelling')}</a><a href="?t=">${t('trackLink')}</a><a href="?fav">${t('favourites')}${favs().length ? ' (' + favs().length + ')' : ''}</a><a href="?gift">${t('giftLink')}</a><button type="button" class="linkish" data-rules="1">${t('rules')}</button><a href="?terms">${t('termsLink')}</a><a href="?privacy">${t('privacyLink')}</a><a href="?contact">${t('contactLink')}</a></div></footer>`;
+  return `<footer class="site"><div class="wrap"><a href="./">Bayam</a><a href="./#how">${t('howLink')}</a><a href="?sell">${t('startSelling')}</a><a href="?t=">${t('trackLink')}</a><a href="?fav">${t('favourites')}${favs().length ? ' (' + favs().length + ')' : ''}</a><a href="?gift">${t('giftLink')}</a><button type="button" class="linkish" data-rules="1">${t('rules')}</button><a href="?terms">${t('termsLink')}</a><a href="?privacy">${t('privacyLink')}</a><a href="?contact">${t('contactLink')}</a></div></footer>`;
 }
 function prodCard(p) {
   return `<div class="card prod"><a class="prod-link" href="?p=${encodeURIComponent(p.id)}">${thumb(p)}
@@ -892,12 +893,21 @@ async function loadProducts(append) {
   $('h-grid').innerHTML = H.items.map(prodCard).join('') || `<div class="empty" style="grid-column:1/-1">${t('noResults')}<br><a href="?sell">${t('beFirst')}</a></div>`;
   $('h-more').hidden = !H.more;
 }
+function howItWorks() {
+  const col = (title, keys, cta) => `<div class="how-col"><h3>${t(title)}</h3><ol class="how-steps">${keys.map(k => `<li>${t(k)}</li>`).join('')}</ol>${cta}</div>`;
+  return `<section class="how" id="how" aria-labelledby="how-title"><h2 id="how-title">${t('howTitle')}</h2>
+    <div class="grid2">${col('howBuy', ['hb1', 'hb2', 'hb3', 'hb4'], '')}${col('howSell', ['hs1', 'hs2', 'hs3', 'hs4'], `<a class="hdr-btn how-cta" href="?sell">${t('startSelling')}</a>`)}</div>
+    <p class="small muted how-note">${t('howNote')}</p></section>`;
+}
 async function renderHome(gift) {
-  document.title = gift ? t('giftTitle') + ' · Bayam' : 'Bayam';
-  if (!H) { let city = ''; try { city = localStorage.getItem('bayam.city') || ''; } catch (e) {} H = { q: '', city, hood: '', cat: '', min: '', max: '', sort: 'recommended', items: [] }; }
+  setMeta(gift ? t('giftTitle') + ' · Bayam' : t('metaHomeTitle'), gift ? t('giftText') : t('metaHome'), gift ? '?gift' : '');
+  if (!H) { let city = ''; try { city = localStorage.getItem('bayam.city') || ''; } catch (e) {}
+    const up = new URLSearchParams(location.search);  // ?q=wig&city=Douala&cat=beauty opens the home page already searched
+    if (CITIES.includes(up.get('city'))) city = up.get('city');
+    H = { q: (up.get('q') || '').slice(0, 80), city, hood: '', cat: PROD_CATS.includes(up.get('cat')) ? up.get('cat') : '', min: '', max: '', sort: 'recommended', items: [] }; }
   root.innerHTML = `<section class="hero"><div class="wrap">
       <h1>${gift ? t('giftTitle') : t('homeTitle')}</h1><p>${gift ? t('giftText') : t('homeText')}</p>
-      ${gift ? `<ol class="small" style="opacity:.95;padding-left:20px;margin:0 0 6px">${['g1','g2','g3','g4'].map(k => `<li>${t(k)}</li>`).join('')}</ol>` : `<p class="small" style="margin:0"><a href="?gift" style="color:#fff;font-weight:700">${t('giftTeaser')}</a>${favs().length ? ` · <a href="?fav" style="color:#fff">${t('favourites')} (${favs().length})</a>` : ''}</p>`}
+      ${gift ? `<ol class="small" style="opacity:.95;padding-left:20px;margin:0 0 6px">${['g1','g2','g3','g4'].map(k => `<li>${t(k)}</li>`).join('')}</ol>` : `<p class="small" style="margin:0"><a href="#how" style="color:#fff;font-weight:700">${t('howLink')} ↓</a> · <a href="?gift" style="color:#fff;font-weight:700">${t('giftTeaser')}</a>${favs().length ? ` · <a href="?fav" style="color:#fff">${t('favourites')} (${favs().length})</a>` : ''}</p>`}
       <form class="search" id="h-search" role="search">
         <input id="h-q" type="search" placeholder="${t('searchPh')}" value="${esc(H.q)}" aria-label="${t('searchPh')}">
         <select id="h-city" aria-label="${t('city')}"><option value="">${t('allCities')}</option>${CITIES.filter(c => c !== 'Other').map(c => `<option ${H.city === c ? 'selected' : ''}>${c}</option>`).join('')}</select>
@@ -915,16 +925,20 @@ async function renderHome(gift) {
       </div>
       <div class="grid3 shop-prods" id="h-grid"><p class="muted">…</p></div>
       <p style="text-align:center;margin-top:14px"><button class="ghost" id="h-more" hidden>${t('loadMore')}</button></p>
+      ${gift ? '' : howItWorks()}
       <div class="grid2" style="margin-top:26px">
         <section><h3>${t('topSellers')}</h3><div class="lb" id="h-top"></div></section>
         <section><h3>${t('newShops')}</h3><div class="lb" id="h-new"></div></section>
       </div>
       <div class="cta"><div><h3>${t('sellCtaTitle')}</h3><p style="margin:6px 0 0;opacity:.85">${t('sellCtaText')}</p></div><a class="hdr-btn" style="background:var(--sun);color:#1d140e" href="?sell">${t('startSelling')}</a></div>
     </main>${footer()}`;
-  const rerun = () => { try { localStorage.setItem('bayam.city', H.city); } catch (e) {} loadProducts(false); side(); };
+  if (location.hash === '#how') setTimeout(() => { const h = $('how'); if (h) h.scrollIntoView(); }, 0);
+  const keepInAddress = () => { if (gift) return; const u = new URLSearchParams(); if (H.q) u.set('q', H.q); if (H.city) u.set('city', H.city); if (H.cat) u.set('cat', H.cat);
+    history.replaceState(null, '', u.toString() ? '?' + u : './'); };
+  const rerun = () => { try { localStorage.setItem('bayam.city', H.city); } catch (e) {} keepInAddress(); loadProducts(false); side(); };
   $('h-search').onsubmit = e => { e.preventDefault(); H.q = $('h-q').value.trim(); H.city = $('h-city').value; rerun(); };
   $('h-city').onchange = e => { H.city = e.target.value; rerun(); };
-  root.querySelector('.chips').onclick = e => { const b = e.target.closest('[data-cat]'); if (!b) return; H.cat = b.dataset.cat; root.querySelectorAll('.chips button').forEach(x => x.className = x.dataset.cat === H.cat ? 'sun' : 'ghost'); loadProducts(false); };
+  root.querySelector('.chips').onclick = e => { const b = e.target.closest('[data-cat]'); if (!b) return; H.cat = b.dataset.cat; root.querySelectorAll('.chips button').forEach(x => x.className = x.dataset.cat === H.cat ? 'sun' : 'ghost'); keepInAddress(); loadProducts(false); };
   let tm; const deb = () => { clearTimeout(tm); tm = setTimeout(() => loadProducts(false), 400); };
   $('h-hood').oninput = e => { H.hood = e.target.value; deb(); };
   $('h-min').oninput = e => { H.min = e.target.value; deb(); };
@@ -945,6 +959,24 @@ async function renderHome(gift) {
   loadProducts(false); side();
 }
 
+/* ---------- search engines: page title, description, canonical address, structured data ---------- */
+const SITE_URL = 'https://bayam.ayongnestudio.com/';
+function setMeta(title, desc, path, image, ld) {
+  document.title = title;
+  const put = (sel, make, attr, val) => { let el = document.head.querySelector(sel); if (!el) { el = make(); document.head.appendChild(el); } el.setAttribute(attr, val); };
+  const meta = (key, kind) => () => { const m = document.createElement('meta'); m.setAttribute(kind, key); return m; };
+  const d = (desc || t('metaHome')).replace(/\s+/g, ' ').trim().slice(0, 300);
+  const url = SITE_URL + (path || '');
+  put('meta[name="description"]', meta('description', 'name'), 'content', d);
+  put('link[rel="canonical"]', () => { const l = document.createElement('link'); l.rel = 'canonical'; return l; }, 'href', url);
+  put('meta[property="og:title"]', meta('og:title', 'property'), 'content', title);
+  put('meta[property="og:description"]', meta('og:description', 'property'), 'content', d);
+  put('meta[property="og:url"]', meta('og:url', 'property'), 'content', url);
+  put('meta[property="og:image"]', meta('og:image', 'property'), 'content', image || SITE_URL + 'icon-512.png');
+  let s = document.getElementById('ld-page'); if (s) s.remove();
+  if (ld) { s = document.createElement('script'); s.type = 'application/ld+json'; s.id = 'ld-page'; s.textContent = JSON.stringify(ld); document.head.appendChild(s); }
+}
+
 /* ---------- product page ---------- */
 async function renderProduct(id) {
   const { data: p } = await sb.from('products').select('*').eq('id', id).maybeSingle();
@@ -955,7 +987,12 @@ async function renderProduct(id) {
     sb.from('products').select('*').eq('shop_id', p.shop_id).eq('active', true).neq('id', p.id).gt('stock', 0).order('created_at', { ascending: false }).limit(6),
     sb.from('product_variants').select('*').eq('product_id', p.id).eq('active', true).order('created_at')]);
   if (!s) { root.innerHTML = `<main class="wrap"><div class="empty">${t('productNotFound')}</div></main>`; return; }
-  document.title = p.name + ' · ' + s.name;
+  setMeta(p.name + ' · ' + s.name, t('metaProduct', { name: p.name, price: fmt(p.price), shop: s.name, place: s.hood + ', ' + s.city }),
+    '?p=' + encodeURIComponent(p.id), p.photo_path ? photoUrl(p.photo_path) : '',
+    { '@context': 'https://schema.org', '@type': 'Product', name: p.name, image: p.photo_path ? [photoUrl(p.photo_path)] : undefined,
+      brand: { '@type': 'Brand', name: s.name },
+      offers: { '@type': 'Offer', price: p.price, priceCurrency: 'XAF', url: SITE_URL + '?p=' + encodeURIComponent(p.id),
+        availability: p.stock > 0 && p.active ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock', seller: { '@type': 'Organization', name: s.name } } });
   const st = (stats && stats[0]) || {}, link = productLink(p.id), V = vs || [];
   const sizes = [...new Set(V.map(v => v.size).filter(Boolean))], colors = [...new Set(V.map(v => v.color).filter(Boolean))];
   const sel = { size: sizes.length === 1 ? sizes[0] : null, color: colors.length === 1 ? colors[0] : null };
@@ -1221,7 +1258,9 @@ function rulesDialog() {
 async function renderShop(handle) {
   const { data: s } = await sb.from('shops').select('*').eq('handle', handle.toLowerCase()).maybeSingle();
   if (!s) { root.innerHTML = `<main class="wrap"><div class="empty">${t('noShop')}</div></main>`; return; }
-  document.title = s.name + ' · Bayam';
+  setMeta(s.name + ' · Bayam', t('metaShop', { shop: s.name, place: s.hood + ', ' + s.city }), '?s=' + encodeURIComponent(s.handle), '',
+    { '@context': 'https://schema.org', '@type': 'Store', name: s.name, url: SITE_URL + '?s=' + encodeURIComponent(s.handle),
+      address: { '@type': 'PostalAddress', addressLocality: s.city, streetAddress: s.hood, addressCountry: 'CM' } });
   const [{ data: prods }, { data: stats }, { data: revs }, { data: drops }] = await Promise.all([
     sb.from('products').select('*').eq('shop_id', s.id).eq('active', true).order('created_at', { ascending: false }),
     sb.rpc('shop_public_stats', { p_shop: s.id }),

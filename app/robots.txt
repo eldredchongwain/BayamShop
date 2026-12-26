@@ -1,0 +1,11 @@
+# Bayam: bayam.ayongnestudio.com
+User-agent: *
+Allow: /
+# Seller dashboard, admin and order tracking are private: keep them out of search results
+Disallow: /?admin
+Disallow: /?t=
+Disallow: /?fav
+Disallow: /*?*paid=
+
+Sitemap: https://bayam.ayongnestudio.com/sitemap.xml
+Sitemap: https://tkgeuzmchtypmmpbyjkx.supabase.co/functions/v1/sitemap
