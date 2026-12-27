@@ -137,3 +137,7 @@ button.linkish{background:none;color:var(--coral);padding:0;min-height:0;text-de
 .how-col:last-child .how-steps li::before{background:var(--sun);color:#1d140e}
 .how-cta{align-self:flex-start;margin-top:auto;background:var(--coral);color:#fff}
 .how-note{margin:14px 0 0}
+
+footer.site .socials{margin-top:12px;align-items:center;gap:14px}
+footer.site .socials a{display:inline-flex;width:36px;height:36px;align-items:center;justify-content:center;border-radius:50%;border:1.5px solid var(--line);color:var(--ink,#1d140e)}
+footer.site .socials a:hover{background:var(--coral);border-color:var(--coral);color:#fff}

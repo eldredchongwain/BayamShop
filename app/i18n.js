@@ -50,7 +50,7 @@ sort_recommended:['Recommended','Recommandés'], sort_price_asc:['Price: low to 
 loadMore:['Show more','Voir plus'], noResults:['Nothing matches yet.','Rien ne correspond pour le moment.'], beFirst:['Sell it yourself on Boutikwat','Vends-le toi-même sur Boutikwat'],
 dropsSoon:['Drops coming up','Drops à venir'], topSellers:['Top sellers this week','Meilleurs vendeurs de la semaine'], newShops:['New shops','Nouvelles boutiques'],
 noTopYet:['No sales delivered yet this week.','Pas encore de vente livrée cette semaine.'], noNewYet:['No new shops this month.','Pas de nouvelle boutique ce mois-ci.'],
-howLink:['How it works','Comment ça marche'], howTitle:['How Boutikwat works','Comment marche Boutikwat'],
+followUs:['Follow Boutikwat','Suis Boutikwat'], howLink:['How it works','Comment ça marche'], howTitle:['How Boutikwat works','Comment marche Boutikwat'],
 howBuy:['To buy','Pour acheter'], howSell:['To sell','Pour vendre'],
 hb1:['Find a product from a seller near you: search, or browse by category and city.','Trouve un produit chez un vendeur près de chez toi : cherche, ou parcours par catégorie et par ville.'],
 hb2:['Order with your name, number and neighbourhood. No account needed.','Commande avec ton nom, ton numéro et ton quartier. Pas besoin de compte.'],

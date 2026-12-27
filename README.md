@@ -168,3 +168,15 @@ The home page has a "How Boutikwat works" section (`#how`) with 4 steps to buy a
 ## Publishing changes to the app
 
 Cloudflare lets browsers keep `.js`, `.css` and image files for 4 hours. When you change any of them, also change the `?v=` number on every file in `app/index.html`, so returning visitors get the new version at once.
+
+## Old addresses and link previews (Cloudflare Pages Function)
+
+`functions/index.js` runs on Cloudflare for the page address `/` only (files like app.js are served directly):
+
+- bayam.ayongnestudio.com and bayamshop.pages.dev move permanently (301) to boutikwat.ayongnestudio.com, keeping the rest of the link.
+- Shop (`?s=`) and product (`?p=`) links get their own title, description, address and picture in the HTML, so WhatsApp, Facebook, X and Google show that shop or product. It reads public data only, with the publishable key; unknown or hidden shops and products keep the general preview (`app/share.png`, 1200×630). The response carries `x-boutikwat-preview` when a preview was added.
+- Test locally: `npx wrangler pages dev app --binding SB_URL=<mock>` from the repo root.
+
+## Social accounts
+
+Footer links and the Organization data in `index.html` point to facebook.com/boutikwat, x.com/boutikwat and youtube.com/@boutikwat (`SOCIALS` in app.js).

@@ -878,8 +878,16 @@ function renderLegal(kind) {
   root.innerHTML = `<main class="wrap legal" style="max-width:760px">${L[kind][l]}${kind !== 'contact' ? `<p class="small muted" style="margin-top:24px">${L.updated[l]}</p>` : ''}</main>${footer()}`;
 }
 function footer() {
-  return `<footer class="site"><div class="wrap"><a href="./">Boutikwat</a><a href="./#how">${t('howLink')}</a><a href="?sell">${t('startSelling')}</a><a href="?t=">${t('trackLink')}</a><a href="?fav">${t('favourites')}${favs().length ? ' (' + favs().length + ')' : ''}</a><a href="?gift">${t('giftLink')}</a><button type="button" class="linkish" data-rules="1">${t('rules')}</button><a href="?terms">${t('termsLink')}</a><a href="?privacy">${t('privacyLink')}</a><a href="?contact">${t('contactLink')}</a></div></footer>`;
+  return `<footer class="site"><div class="wrap"><a href="./">Boutikwat</a><a href="./#how">${t('howLink')}</a><a href="?sell">${t('startSelling')}</a><a href="?t=">${t('trackLink')}</a><a href="?fav">${t('favourites')}${favs().length ? ' (' + favs().length + ')' : ''}</a><a href="?gift">${t('giftLink')}</a><button type="button" class="linkish" data-rules="1">${t('rules')}</button><a href="?terms">${t('termsLink')}</a><a href="?privacy">${t('privacyLink')}</a><a href="?contact">${t('contactLink')}</a></div>
+    <div class="wrap socials" aria-label="${t('followUs')}"><span class="small muted">${t('followUs')}</span>${SOCIALS.map(([name, url, path]) =>
+      `<a href="${url}" target="_blank" rel="me noopener" aria-label="${name}" title="${name}"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="${path}"/></svg></a>`).join('')}</div></footer>`;
 }
+/* Boutikwat's social accounts (shown in the footer) */
+const SOCIALS = [
+  ['Facebook', 'https://www.facebook.com/boutikwat', 'M13.5 22v-8h2.7l.4-3.2h-3.1V8.8c0-.9.3-1.6 1.6-1.6h1.7V4.4c-.3 0-1.3-.1-2.5-.1-2.5 0-4.1 1.5-4.1 4.2v2.3H7.4V14h2.8v8h3.3z'],
+  ['X', 'https://x.com/boutikwat', 'M17.8 3h3.1l-6.8 7.7L22 21h-6.2l-4.9-6.4L5.3 21H2.2l7.2-8.3L1.8 3h6.4l4.4 5.8L17.8 3zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5z'],
+  ['YouTube', 'https://www.youtube.com/@boutikwat', 'M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12a31 31 0 0 0 .5 4.8 3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-4.8 31 31 0 0 0-.5-4.8zM9.7 15.1V8.9l5.8 3.1-5.8 3.1z'],
+];
 function prodCard(p) {
   return `<div class="card prod"><a class="prod-link" href="?p=${encodeURIComponent(p.id)}">${thumb(p)}
     <div><strong>${esc(p.name)}</strong><div class="price">${fmt(p.price)}</div>
@@ -974,7 +982,7 @@ function setMeta(title, desc, path, image, ld) {
   put('meta[property="og:title"]', meta('og:title', 'property'), 'content', title);
   put('meta[property="og:description"]', meta('og:description', 'property'), 'content', d);
   put('meta[property="og:url"]', meta('og:url', 'property'), 'content', url);
-  put('meta[property="og:image"]', meta('og:image', 'property'), 'content', image || SITE_URL + 'icon-512.png');
+  put('meta[property="og:image"]', meta('og:image', 'property'), 'content', image || SITE_URL + 'share.png');
   let s = document.getElementById('ld-page'); if (s) s.remove();
   if (ld) { s = document.createElement('script'); s.type = 'application/ld+json'; s.id = 'ld-page'; s.textContent = JSON.stringify(ld); document.head.appendChild(s); }
 }
