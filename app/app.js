@@ -787,7 +787,13 @@ async function payDialog(plan) {
   const hasCard = me.shop.auto_renew && me.shop.stripe_subscription_id;
   f.innerHTML = `<h3>${t('payFor', { p: planName(plan) })}</h3>
     <fieldset style="border:0;padding:0;margin:0"><legend class="small muted" style="margin-bottom:6px">${t('payPlanWith')}</legend>
-      ${[['mtn', 'MTN MoMo'], ['orange', 'Orange Money'], ['card', t('pm_card')]].map(([k, n], i) => `<label style="display:flex;gap:10px;align-items:center;color:var(--ink);margin:6px 0"><input type="radio" name="pm" value="${k}" ${i === 0 ? 'checked' : ''} style="width:auto;min-height:0" ${k === 'card' && hasCard ? 'disabled' : ''}>${n}</label>`).join('')}</fieldset>
+      ${(() => {
+        // mobile money hidden while card payments are live and mobile money is still in test mode
+        const adminOff = k => (cfg.off || []).includes(k);
+        const off = k => (k === 'card' && hasCard) || (k !== 'card' && cfg.mobile_soon) || adminOff(k);
+        const first = ['mtn', 'orange', 'card'].find(k => !off(k));
+        return [['mtn', 'MTN MoMo'], ['orange', 'Orange Money'], ['card', t('pm_card')]].map(([k, n]) => `<label style="display:flex;gap:10px;align-items:center;color:var(--ink);margin:6px 0${off(k) ? ';opacity:.55' : ''}"><input type="radio" name="pm" value="${k}" ${k === first ? 'checked' : ''} style="width:auto;min-height:0" ${off(k) ? 'disabled' : ''}>${n}${adminOff(k) ? ` <span class="small muted">· ${t('payOff')}</span>` : k !== 'card' && cfg.mobile_soon ? ` <span class="small muted">· ${t('paySoon')}</span>` : ''}</label>`).join('');
+      })()}</fieldset>
     <div id="pd-mm"><label for="pd-months">${t('payMonths')}</label><select id="pd-months">${[1, 3, 6, 12].map(m => `<option value="${m}">${t('monthsN', { n: m })} · ${fmt(price * m)}</option>`).join('')}</select>
       <label for="pd-phone">${t('payPhone')}</label><input id="pd-phone" type="tel" value="${esc(String(me.shop.phone || '').replace(/^\+?237/, ''))}" required>
       <p class="small muted">${t('payPhoneHelp')}</p></div>
@@ -796,6 +802,10 @@ async function payDialog(plan) {
     <div class="sum" style="margin-top:10px"><div class="total"><span>${t('total')}</span><span id="pd-total">${fmt(price)}</span></div></div>
     <p class="err" id="pd-err"></p>
     <div class="row" style="justify-content:flex-end"><button type="button" class="ghost" id="pd-x">${t('close')}</button><button type="submit" id="pd-go">${t('payNow')}</button></div>`;
+  if (!f.querySelector('[name=pm]:checked')) { // nothing to pick (card already renewing, others off or not live yet)
+    f.querySelector('#pd-mm').hidden = true; $('pd-go').disabled = true; $('pd-err').textContent = hasCard ? t('payMobileSoonOnly') : t('payNoneNow');
+    $('pd-x').onclick = () => $('dlg').close(); $('dlg').showModal(); return;
+  }
   const sync = () => {
     const m = f.querySelector('[name=pm]:checked').value, card = m === 'card', monthly = card && cfg.card !== 'flutterwave';
     $('pd-mm').hidden = monthly; $('pd-card').hidden = !card; $('pd-phone').required = !card;
@@ -1195,11 +1205,28 @@ async function admRequests() {
   };
 }
 async function admPayments() {
-  const v = $('aview'); const { data } = await sb.rpc('admin_payments', { p_limit: 100 });
-  v.innerHTML = `<h2>${A('Payments', 'Paiements')}</h2>
+  const v = $('aview');
+  const [{ data }, { data: sw }, cfg] = await Promise.all([sb.rpc('admin_payments', { p_limit: 100 }), sb.rpc('admin_payment_methods'), payCall({ action: 'config' })]);
+  const who = k => { const prov = k === 'card' ? cfg?.card : cfg?.mobile, mode = cfg?.modes?.[k === 'card' ? 'card' : 'mobile'];
+    if (!prov) return A('no provider set up', 'aucun prestataire configuré');
+    const name = { stripe: 'Stripe', flutterwave: 'Flutterwave', notchpay: 'Notch Pay' }[prov] || prov;
+    return `${name} · ${mode === 'live' ? A('live', 'réel') : A('test mode', 'mode test')}${k !== 'card' && cfg?.mobile_soon ? ' · ' + A('hidden from sellers until it is live (cards are live)', 'caché aux vendeurs tant qu’il n’est pas en réel (la carte est en réel)') : ''}`; };
+  const names = { mtn: 'MTN MoMo', orange: 'Orange Money', card: A('Card (Visa, Mastercard)', 'Carte (Visa, Mastercard)') };
+  v.innerHTML = `<h2>${A('Ways to pay', 'Moyens de paiement')}</h2>
+    <p class="small muted">${A('Switch a way to pay off and sellers can no longer choose it for a plan. Card plans that already renew by themselves keep renewing.', 'Désactive un moyen de paiement et les vendeurs ne peuvent plus le choisir pour une formule. Les formules par carte déjà en renouvellement automatique continuent.')}</p>
+    <div class="lb" style="margin-bottom:22px">${(sw || []).map(m => `<div class="lb-row" style="grid-template-columns:minmax(0,1fr) auto;align-items:center"><div><strong>${names[m.method]}</strong>
+        <div class="small muted">${who(m.method)}${m.updated_by ? ' · ' + A('changed', 'modifié') + ' ' + dt(m.updated_at) : ''}</div></div>
+      <label class="switch" style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" data-paysw="${m.method}" ${m.enabled ? 'checked' : ''} style="width:auto;min-height:0"> ${m.enabled ? A('On', 'Activé') : A('Off', 'Désactivé')}</label></div>`).join('')}</div>
+    <h2>${A('Payments', 'Paiements')}</h2>
     <div class="lb">${(data || []).map(p => `<div class="lb-row" style="grid-template-columns:minmax(0,1fr) auto"><div><strong>${esc(p.shop_name)}</strong> · ${planName(p.plan)} · ${t('monthsN', { n: p.months })}
         <div class="small muted">${dt(p.created_at)} · ${t('pm_' + p.method)} · ${esc(p.provider)}${p.error ? ' · ' + esc(p.error) : ''}</div></div>
       <div style="text-align:right"><strong>${fmt(p.amount)}</strong><div><span class="pill ${p.status === 'paid' ? 'ok' : p.status === 'failed' ? '' : 'sun'}">${t('ps_' + p.status)}</span></div></div></div>`).join('') || `<div class="empty">${A('No payments yet.', 'Aucun paiement.')}</div>`}</div>`;
+  v.querySelectorAll('[data-paysw]').forEach(c => c.onchange = async () => {
+    c.disabled = true;
+    const ok = await admAct('admin_set_payment_method', { p_method: c.dataset.paysw, p_enabled: c.checked });
+    if (!ok) c.disabled = false;
+  });
+  if (me) me.payCfg = null; // sellers' pay window re-reads the switches
 }
 async function admShops() {
   const v = $('aview'); const { data } = await sb.rpc('admin_shops', { p_q: ADM.q || null });

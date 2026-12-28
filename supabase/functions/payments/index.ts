@@ -117,7 +117,23 @@ export function providers() {
   const mobile = mobilePref === 'flutterwave' && has('FLW_SECRET_KEY') ? 'flutterwave'
     : has('NOTCHPAY_PUBLIC_KEY') ? 'notchpay' : has('FLW_SECRET_KEY') ? 'flutterwave' : null;
   const card = has('STRIPE_SECRET_KEY') ? 'stripe' : has('FLW_SECRET_KEY') ? 'flutterwave' : null;
-  return { card, mobile };
+  // Never mix real and test money: when card payments are live (a live Stripe key) but the mobile money
+  // provider still has a test key, hide mobile money ("coming soon") until its live key is added.
+  const isTest = (k: string) => /test/i.test(env(k) || '');
+  const cardLive = card === 'stripe' ? !isTest('STRIPE_SECRET_KEY') : card === 'flutterwave' ? !isTest('FLW_SECRET_KEY') : false;
+  const mobileTest = mobile === 'flutterwave' ? isTest('FLW_SECRET_KEY') : mobile === 'notchpay' ? isTest('NOTCHPAY_PUBLIC_KEY') : false;
+  return { card, mobile: cardLive && mobileTest ? null : mobile, ...(cardLive && mobileTest ? { mobile_soon: true } : {}) };
+}
+// Test or live, per way to pay (shown on the admin page).
+export function modes() {
+  const P = providers(), test = (k: string) => (/test/i.test(env(k) || '') ? 'test' : 'live');
+  const key = (p: string | null) => (p === 'stripe' ? 'STRIPE_SECRET_KEY' : p === 'flutterwave' ? 'FLW_SECRET_KEY' : p === 'notchpay' ? 'NOTCHPAY_PUBLIC_KEY' : '');
+  return { card: P.card ? test(key(P.card)) : null, mobile: P.mobile ? test(key(P.mobile)) : null };
+}
+// Ways to pay the admin has switched off (admin page > Payments). If the table can't be read, nothing is off.
+async function switchedOff(): Promise<string[]> {
+  try { return ((await db('payment_methods?enabled=eq.false&select=method')) || []).map((r: { method: string }) => r.method); }
+  catch (_e) { return []; }
 }
 // Ask Flutterwave whether a payment really went through, with the right amount and currency.
 async function settleFlw(pay: { id: string; amount: number }) {
@@ -164,6 +180,8 @@ async function currentUser(req: Request) {
 async function checkout(req: Request) {
   const user = await currentUser(req);
   if (!user?.id) return json({ error: 'not_signed_in' }, 401);
+  const body = await req.clone().json().catch(() => ({}));
+  if (body.action === 'config') return json({ ...providers(), off: await switchedOff(), modes: modes() }); // no shop needed (admins too)
   const [shop] = await db(`shops?owner_id=eq.${user.id}&select=id,name,handle,phone,plan,plan_until,stripe_customer_id,stripe_subscription_id,auto_renew`);
   if (!shop) return json({ error: 'no_shop' }, 400);
   const b = await req.json().catch(() => ({}));
@@ -178,8 +196,6 @@ async function checkout(req: Request) {
     }
     return json({ status: p.status, plan: p.plan, plan_until: p.plan_until });
   }
-
-  if (action === 'config') return json(providers());
 
   if (action === 'cancel') {
     if (!shop.stripe_subscription_id) return json({ error: 'no_subscription' }, 400);
@@ -197,6 +213,7 @@ async function checkout(req: Request) {
   const recent = await db(`payments?shop_id=eq.${shop.id}&status=eq.pending&created_at=gt.${new Date(Date.now() - 3600e3).toISOString()}&select=id`);
   if (recent.length >= 5) return json({ error: 'too_many_attempts' }, 429);
 
+  if ((await switchedOff()).includes(method)) return json({ error: 'method_off' }, 400);
   const P = providers();
   const provider = method === 'card' ? P.card : P.mobile;
   if (!provider) return json({ error: 'not_configured' }, 501);

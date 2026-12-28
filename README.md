@@ -180,3 +180,9 @@ Cloudflare lets browsers keep `.js`, `.css` and image files for 4 hours. When yo
 ## Social accounts
 
 Footer links and the Organization data in `index.html` point to facebook.com/boutikwat, x.com/boutikwat and youtube.com/@boutikwat (`SOCIALS` in app.js).
+
+## Payment switches and live/test safety
+
+- Admin page > Payments > **Ways to pay**: switch MTN MoMo, Orange Money or Card on or off (table `payment_methods`, functions `admin_payment_methods` / `admin_set_payment_method`, migration 0020). A switched-off way to pay shows "not available right now" to sellers, and the payments function refuses it (`method_off`). Card plans already renewing keep renewing. Each switch shows which provider handles it and whether it is in test or live mode.
+- Real and test money never mix: if card payments are live (live Stripe key) while mobile money still has a test key, MTN and Orange show "coming soon" until a live key is added (`providers()` returns `mobile_soon`).
+- Stripe: card plans renew monthly by themselves. Secrets `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`; webhook at `/functions/v1/payments/stripe-webhook` with checkout.session.completed, invoice.paid, customer.subscription.updated and customer.subscription.deleted. Tested end to end in Stripe's sandbox on 27 Dec 2026.
