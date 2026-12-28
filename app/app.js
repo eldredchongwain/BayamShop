@@ -67,6 +67,52 @@ function thumb(p) {
   const ini = u ? '' : esc(p.name.split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase());
   return `<div class="thumb" style="${u ? `background-image:url('${esc(u)}')` : `background:${c}`}" role="img" aria-label="${esc(p.name)}">${ini}</div>`;
 }
+/* line icons (same set as the Figma file) */
+const ICONS = {
+  home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
+  search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm9 16-4-4',
+  heart: 'M12 20s-7-4.4-9-9a4.8 4.8 0 0 1 9-3 4.8 4.8 0 0 1 9 3c-2 4.6-9 9-9 9z',
+  bag: 'M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2',
+  back: 'M15 5l-7 7 7 7',
+  share: 'M12 15V3m0 0L8 7m4-4 4 4M5 12v7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-7',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  truck: 'M3 6h11v9H3zM14 9h4l3 3v3h-7M7 18.5a1.5 1.5 0 1 0 0-.01M17 18.5a1.5 1.5 0 1 0 0-.01',
+  verified: 'M12 3l2.4 1.8 3-.2.9 2.9 2.4 1.8-1 2.8 1 2.8-2.4 1.8-.9 2.9-3-.2L12 21l-2.4-1.8-3 .2-.9-2.9L3.3 14.7l1-2.8-1-2.8 2.4-1.8.9-2.9 3 .2zM8.5 12l2.4 2.4 4.6-4.6',
+  star: 'M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z',
+  plus: 'M12 5v14M5 12h14',
+  wallet: 'M4 7h15a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM4 7l11-3v3M16 13h1',
+  box: 'M3 7.5 12 3l9 4.5v9L12 21l-9-4.5zM3 7.5 12 12l9-4.5M12 12v9',
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 4v5l3 2',
+  money: 'M3 6h18v12H3zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+  sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5',
+};
+const IC = (n, extra = '') => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" ${extra}><path d="${ICONS[n]}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const WA_IC = `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.4.1-.7.3-.2.3-.9.9-.9 2.2s.9 2.5 1 2.7c.1.2 1.8 2.8 4.4 3.9 1.6.7 2.3.8 3.1.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3z"/></svg>`;
+/* bottom bar on phones: buyer (home, search, favourites, orders) or seller */
+function setBnav(kind, active, badge) {
+  document.querySelector('.bnav')?.remove();
+  document.body.classList.toggle('has-bnav', !!kind); document.body.classList.toggle('seller', kind === 'seller');
+  if (!kind) return;
+  const items = kind === 'buyer'
+    ? [['home', './', 'home', t('navHome')], ['search', './#h-search', 'search', t('navSearch')], ['fav', '?fav', 'heart', t('favourites')], ['orders', '?t=', 'bag', t('navOrders')]]
+    : [['today', 'today', 'sun', t('tab_today')], ['orders', 'orders', 'bag', t('tab_orders')], ['products', 'products', 'box', t('tab_products')], ['money', 'money', 'wallet', t('navMoney')], ['more', 'more', 'menu', t('navMore')]];
+  const n = document.createElement('nav'); n.className = 'bnav'; n.setAttribute('aria-label', t('navMain'));
+  n.innerHTML = items.map(([k, href, ic, label]) => {
+    const b = k === 'orders' && badge ? `<span class="badge">${badge}</span>` : k === 'fav' && favs().length ? `<span class="badge">${favs().length}</span>` : '';
+    return kind === 'buyer' ? `<a href="${href}" class="${k === active ? 'on' : ''}" ${k === active ? 'aria-current="page"' : ''} data-bn="${k}">${IC(ic)}${b}<span>${label}</span></a>`
+      : `<button type="button" class="${k === active ? 'on' : ''}" ${k === active ? 'aria-current="page"' : ''} data-stab="${href}">${IC(ic)}${b}<span>${label}</span></button>`;
+  }).join('');
+  document.body.appendChild(n);
+  if (kind === 'buyer') n.querySelector('[data-bn=search]').onclick = e => { const i = $('h-q'); if (i) { e.preventDefault(); i.focus(); i.scrollIntoView({ block: 'center' }); } };
+}
+document.addEventListener('click', e => {   // heart on product cards
+  const b = e.target.closest('[data-fav]'); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const on = toggleFav(b.dataset.fav); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? t('unfav') : t('favourite'));
+  const bn = document.querySelector('.bnav [data-bn=fav]'); if (bn) { bn.querySelector('.badge')?.remove(); if (favs().length) bn.insertAdjacentHTML('afterbegin', `<span class="badge">${favs().length}</span>`); }
+}, true);
+const skeletons = n => Array.from({ length: n }, () => '<div class="skel card-s" aria-hidden="true"></div>').join('');
 async function copy(text, btn) {
   try { await navigator.clipboard.writeText(text); btn.textContent = t('copied'); } catch (e) { btn.textContent = t('copyFail'); }
 }
@@ -77,6 +123,7 @@ async function route() {
   clearInterval(pollT);
   const q = new URLSearchParams(location.search);
   $('sign-out').hidden = true;
+  setBnav(null);
   const { data } = await sb.auth.getSession();
   session = data.session;
   let goSell = false; try { goSell = !!localStorage.getItem('bayam.goSell'); } catch (e) {}
@@ -98,7 +145,7 @@ async function route() {
   const { data: shop, error } = await sb.from('shops').select('*').eq('owner_id', session.user.id).maybeSingle();
   if (error) { root.innerHTML = `<p class="wrap err" style="padding:30px 18px">${esc(errText(error))}</p>`; return; }
   if (!shop) return renderSignup();
-  me = { shop, tab: me?.tab || 'products', products: [], orders: [], drops: [], stats: null, card: me?.card || { pid: null, style: 'new' } };
+  me = { shop, tab: me?.tab || 'today', products: [], orders: [], drops: [], stats: null, card: me?.card || { pid: null, style: 'new' } };
   return renderDashboard();
 }
 $('sign-out').onclick = async () => { await sb.auth.signOut(); me = null; history.replaceState(null, '', './'); route(); };
@@ -181,7 +228,8 @@ function renderSignup() {
 }
 
 /* ---------- seller dashboard ---------- */
-const TABS = ['products','grow','orders','cards','money','drops','leader','settings'];
+const TABS = ['today','products','grow','orders','cards','money','drops','leader','settings'];
+const MORE_TABS = ['grow','cards','drops','leader','settings'];
 async function load(what) {
   const id = me.shop.id;
   if (what.includes('products')) {
@@ -202,23 +250,77 @@ async function load(what) {
 async function renderDashboard() {
   await load(['products','orders','drops','stats']);
   const s = me.shop, st = me.stats;
-  root.innerHTML = `<section class="hero"><div class="wrap grid2" style="align-items:end">
-      <div><h1>${esc(s.name)}</h1><div class="row small" style="margin-top:8px">${s.verified ? `<span class="pill ok">${t('verified')}</span>` : `<span class="pill sun">${t('notVerified')}</span>`}<span>${esc(s.hood)}, ${esc(s.city)}</span><button type="button" id="plan-pill" class="pill${effPlan(s) === 'premium' ? ' sun' : ''}" style="border:0;cursor:pointer;min-height:30px;font:inherit;font-weight:700">${planName(effPlan(s))}${effPlan(s) === 'free' ? ' · ' + t('upgrade') + ' →' : ''}</button></div></div>
-      <div><div class="stats"><div><b>${num(st.week_sales)}</b><span>${t('soldWeek')}</span></div><div><b>${st.open_orders}</b><span>${t('openOrders')}</span></div><div><b>${st.streak}</b><span>${t('streakDays')}</span></div></div>
-      <div class="link-box"><code>${esc(shopLink(s.handle))}</code><button class="sun" id="copy-shop">${t('copy')}</button></div></div>
+  root.innerHTML = `<section class="sel-hero"><div class="wrap">
+      <div class="who"><div><span class="small" style="opacity:.75">${t(greetKey())}</span><h1>${esc(s.name)}</h1>
+        <div class="row small" style="margin-top:6px;gap:10px">${s.verified ? `<span class="pill ok">${t('verified')}</span>` : `<span class="pill sun">${t('notVerified')}</span>`}<span style="opacity:.8">${esc(s.hood)}, ${esc(s.city)}</span><button type="button" id="plan-pill" class="plan">${planName(effPlan(s))}${effPlan(s) === 'free' ? ' · ' + t('upgrade') + ' →' : ''}</button></div></div></div>
+      <div class="tiles"><div><b>${num(st.week_sales)}</b><span>${t('soldWeek')}</span></div><div><b>${st.open_orders}</b><span>${t('openOrders')}</span></div><div><b>${st.streak}</b><span>${t('streakDays')}</span></div></div>
+      <div class="link-box"><code>${esc(shopLink(s.handle))}</code><button class="sun" id="copy-shop">${t('copy')}</button></div>
     </div></section>
     <nav class="tabs"><div class="wrap" role="tablist">${TABS.map(k => `<button role="tab" data-tab="${k}" aria-selected="${k === me.tab}">${t('tab_' + k)}${k === 'orders' && st.open_orders ? ` <span class="pill sun">${st.open_orders}</span>` : ''}</button>`).join('')}</div></nav>
     ${planBanner(s)}
     <main class="wrap" id="view"></main>`;
   { const pb = $('plan-renew'); if (pb) pb.onclick = () => goPlans(); }
   $('plan-pill').onclick = () => goPlans();
-  sb.rpc('is_admin').then(({ data }) => { if (data && !$('admin-link')) $('copy-shop').closest('.link-box').insertAdjacentHTML('afterend', `<p style="margin:10px 0 0"><a id="admin-link" href="?admin" style="color:#fff;font-weight:700">Admin →</a></p>`); });
+  sb.rpc('is_admin').then(({ data }) => { if (data && !$('admin-link')) $('copy-shop').closest('.link-box').insertAdjacentHTML('afterend', `<p style="margin:10px 0 0"><a id="admin-link" href="?admin" style="color:var(--sun);font-weight:700">Admin →</a></p>`); });
   { const qp = new URLSearchParams(location.search), pid = qp.get('paid');
     if (pid && !me.paidChecked) { me.paidChecked = true; history.replaceState(null, '', '?sell'); me.tab = 'grow'; setTimeout(() => waitForPayment(pid), 50); }
     if (qp.has('paycancel')) { history.replaceState(null, '', '?sell'); } }
   $('copy-shop').onclick = e => copy(shopLink(s.handle), e.target);
   root.querySelector('nav.tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { me.tab = b.dataset.tab; renderDashboard(); } };
-  await ({ products: viewProducts, cards: viewCards, orders: viewOrders, money: viewMoney, drops: viewDrops, leader: viewLeader, grow: viewGrow, settings: viewSettings })[me.tab]();
+  setBnav('seller', MORE_TABS.includes(me.tab) ? 'more' : me.tab, st.open_orders);
+  document.querySelector('.bnav').onclick = e => { const b = e.target.closest('[data-stab]'); if (!b) return;
+    if (b.dataset.stab === 'more') return moreMenu();
+    me.tab = b.dataset.stab; renderDashboard(); };
+  root.insertAdjacentHTML('beforeend', me.tab === 'products' || me.tab === 'today' ? `<button type="button" class="fab" id="fab-add">${IC('plus')} ${t('fabProduct')}</button>` : '');
+  { const fb = $('fab-add'); if (fb) fb.onclick = () => { me.tab = 'products'; me.openAdd = true; renderDashboard(); }; }
+  await ({ today: viewToday, products: viewProducts, cards: viewCards, orders: viewOrders, money: viewMoney, drops: viewDrops, leader: viewLeader, grow: viewGrow, settings: viewSettings })[me.tab]();
+  if (me.openAdd && $('p-name')) { me.openAdd = false; $('add').scrollIntoView({ block: 'start' }); $('p-name').focus(); }
+}
+
+/* seller home: what needs you today */
+const greetKey = () => { const h = +new Date().toLocaleString('en-GB', { hour: 'numeric', hour12: false, timeZone: 'Africa/Douala' }); return h < 12 ? 'hiMorning' : h < 18 ? 'hiAfternoon' : 'hiEvening'; };
+function viewToday() {
+  const v = $('view'), O = me.orders;
+  const cnt = st => O.filter(o => st.includes(o.status)).length;
+  const waiting = Object.values(me.waiting || {}).reduce((a, x) => a + x.length, 0);
+  const low = me.products.filter(p => p.stock > 0 && p.stock <= 2 && !(me.variants[p.id] || []).length);
+  const open = O.filter(o => !['delivered', 'cancelled'].includes(o.status)).slice(0, 4);
+  const act = o => ({ deposit_pending: ['ok', 'data-st="deposit_paid"', t('depReceived')], deposit_paid: ['', 'data-st="packed"', t('markPacked')],
+    packed: ['sun', 'data-rider="1"', t('bookRider')], rider_booked: ['', 'data-st="delivered"', t('markDelivered')] })[o.status];
+  const tile = (n, label, cls, go) => `<button type="button" class="${n ? cls : ''}" data-go="${go}"><b>${n}</b><span>${label}</span></button>`;
+  v.innerHTML = `<div class="sec-head"><h2>${t('needsYou')}</h2></div>
+    <div class="todo">${tile(cnt(['deposit_pending']), t('todoConfirm'), 'hot', 'orders')}${tile(cnt(['deposit_paid']), t('todoPack'), 'warm', 'orders')}${tile(cnt(['packed', 'rider_booked']), t('todoDeliver'), 'warm', 'orders')}${tile(waiting, t('todoWaiting'), 'warm', 'products')}</div>
+    <div class="sec-head"><h3>${t('newOrders')}</h3>${O.length ? `<button type="button" class="linkish" data-go="orders">${t('seeAll')}</button>` : ''}</div>
+    <div class="grid2">${open.map(o => { const a = act(o), pr = me.products.find(x => x.id === o.product_id) || { id: o.id, name: o.product_name };
+      return `<div class="card ocard"><div class="oh">${thumb(pr)}<div><strong>${esc(o.product_name)}</strong>${o.variant_label ? ` <span class="pill">${esc(o.variant_label)}</span>` : ''}
+        <div class="small muted">${esc(o.buyer_name)} · ${esc(o.hood)} · ${new Date(o.created_at).toLocaleString(loc(), { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' })}</div></div></div>
+        <div class="row small" style="justify-content:space-between"><span class="pill ${o.status === 'deposit_pending' ? 'sun' : ''}">${t('s_' + o.status)}</span><span>${t('depShort')} <b>${fmt(o.deposit)}</b> · ${PAY[o.pay_method]}</span></div>
+        <div class="acts2">${a ? `<button class="${a[0]}" ${a[1].replace('"1"', `"${o.id}"`)} data-id="${o.id}">${a[2]}</button>` : ''}<a class="btn wa" style="flex:0 0 46px;padding:0" target="_blank" rel="noopener" aria-label="${t('msgBuyer')}" title="${t('msgBuyer')}" href="${esc(waLink(o.buyer_phone, t('waBuyer', { name: o.buyer_name, product: o.product_name, link: trackLink(o.tracking_code) })))}">${WA_IC}</a></div></div>`; }).join('')
+      || `<div class="empty" style="grid-column:1/-1">${t('noOpenOrders')}<br><button type="button" class="sun" data-share="1" style="margin-top:12px">${WA_IC} ${t('shareShopWa')}</button></div>`}</div>
+    ${low.length ? `<div class="sec-head"><h3>${t('lowStock')}</h3></div><div class="card"><div class="lb">${low.map(p => `<div class="row" style="justify-content:space-between"><span>${esc(p.name)}</span><span class="pill sun">${t('leftN', { n: p.stock })}</span></div>`).join('')}</div></div>` : ''}
+    <div class="sec-head"><h3>${t('quickActions')}</h3></div>
+    <div class="qa"><button type="button" data-share="1">${WA_IC}<span>${t('shareShopWa')}</span></button><button type="button" data-go="cards">${IC('star')}<span>${t('tab_cards')}</span></button>
+      <button type="button" data-go="drops">${IC('clock')}<span>${t('newDrop')}</span></button><button type="button" data-go="money">${IC('wallet')}<span>${t('tab_money')}</span></button></div>`;
+  v.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.go) { me.tab = b.dataset.go; return renderDashboard(); }
+    if (b.dataset.share) return window.open('https://wa.me/?text=' + encodeURIComponent(t('shareShopText', { shop: me.shop.name, link: shopLink(me.shop.handle) })), '_blank', 'noopener');
+    if (b.dataset.rider) return riderDialog(b.dataset.rider);
+    if (b.dataset.st) { b.disabled = true; const { error } = await sb.rpc('set_order_status', { p_order: b.dataset.id, p_status: b.dataset.st }); if (error) alertBox(errText(error)); renderDashboard(); }
+  };
+  pollT = setInterval(async () => { const n = me.orders.length; await load(['orders']); if (me.orders.length !== n && me.tab === 'today') renderDashboard(); }, 30000);
+}
+function moreMenu() {
+  const f = $('dlg-form');
+  f.innerHTML = `<div class="sheet-grab" aria-hidden="true"></div><h3>${t('navMore')}</h3><div class="more-list">${MORE_TABS.map(k => `<button type="button" data-mt="${k}">${IC({ grow: 'star', cards: 'share', drops: 'clock', leader: 'verified', settings: 'menu' }[k])}${t('tab_' + k)}</button>`).join('')}
+    <button type="button" data-mt="shop">${IC('home')}${t('seeMyShop')}</button><button type="button" data-mt="out">${IC('back')}${t('signOut')}</button></div><div class="dlg-actions"><button type="button" class="ghost" id="mm-x">${t('close')}</button></div>`;
+  f.onsubmit = e => e.preventDefault();
+  $('mm-x').onclick = () => $('dlg').close();
+  f.querySelector('.more-list').onclick = e => { const b = e.target.closest('[data-mt]'); if (!b) return; $('dlg').close();
+    if (b.dataset.mt === 'shop') { location.href = '?s=' + encodeURIComponent(me.shop.handle); return; }
+    if (b.dataset.mt === 'out') { $('sign-out').click(); return; }
+    me.tab = b.dataset.mt; renderDashboard(); };
+  $('dlg').showModal();
 }
 
 /* products */
@@ -899,9 +1001,12 @@ const SOCIALS = [
   ['YouTube', 'https://www.youtube.com/@boutikwat', 'M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12a31 31 0 0 0 .5 4.8 3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-4.8 31 31 0 0 0-.5-4.8zM9.7 15.1V8.9l5.8 3.1-5.8 3.1z'],
 ];
 function prodCard(p) {
-  return `<div class="card prod"><a class="prod-link" href="?p=${encodeURIComponent(p.id)}">${thumb(p)}
-    <div><strong>${esc(p.name)}</strong><div class="price">${fmt(p.price)}</div>
-    <span class="small muted">${esc(p.shop_name)}${p.verified ? ' ✓' : ''} · ${esc(p.hood)}</span></div></a></div>`;
+  const f = isFav(p.id);
+  return `<div class="pcard"><a class="pl" href="?p=${encodeURIComponent(p.id)}">${thumb(p)}
+    <div class="pi"><span class="pp">${fmt(p.price)}</span><span class="pn">${esc(p.name)}</span>
+    <span class="ps">${esc(p.shop_name)}${p.verified ? ' ✓' : ''}${p.hood ? ' · ' + esc(p.hood) : ''}</span></div></a>
+    ${p.stock === 0 ? `<span class="tag">${t('soldOut')}</span>` : ''}
+    <button type="button" class="favbtn" data-fav="${esc(p.id)}" aria-pressed="${f}" aria-label="${f ? t('unfav') : t('favourite')}">${IC('heart')}</button></div>`;
 }
 const shopChip = r => `<a class="shop-chip" href="?s=${encodeURIComponent(r.handle)}"><span class="avatar">${esc((r.shop_name || '?')[0])}</span><span><strong>${esc(r.shop_name)}</strong>${r.verified ? ' <span class="pill ok">✓</span>' : ''}<br><span class="small muted">${esc(r.hood)}, ${esc(r.city)}</span></span></a>`;
 async function loadProducts(append) {
@@ -925,25 +1030,28 @@ async function renderHome(gift) {
     const up = new URLSearchParams(location.search);  // ?q=wig&city=Douala&cat=beauty opens the home page already searched
     if (CITIES.includes(up.get('city'))) city = up.get('city');
     H = { q: (up.get('q') || '').slice(0, 80), city, hood: '', cat: PROD_CATS.includes(up.get('cat')) ? up.get('cat') : '', min: '', max: '', sort: 'recommended', items: [] }; }
-  root.innerHTML = `<section class="hero"><div class="wrap">
-      <h1>${gift ? t('giftTitle') : t('homeTitle')}</h1><p>${gift ? t('giftText') : t('homeText')}</p>
-      ${gift ? `<ol class="small" style="opacity:.95;padding-left:20px;margin:0 0 6px">${['g1','g2','g3','g4'].map(k => `<li>${t(k)}</li>`).join('')}</ol>` : `<p class="small" style="margin:0"><a href="#how" style="color:#fff;font-weight:700">${t('howLink')} ↓</a> · <a href="?gift" style="color:#fff;font-weight:700">${t('giftTeaser')}</a>${favs().length ? ` · <a href="?fav" style="color:#fff">${t('favourites')} (${favs().length})</a>` : ''}</p>`}
-      <form class="search" id="h-search" role="search">
+  root.innerHTML = `<section class="hero home"><div class="wrap">
+      <label class="city-pill">${IC('truck', 'style="width:16px;height:16px"')}<span class="sr-only">${t('city')}</span><select id="h-city" aria-label="${t('city')}"><option value="">${t('allCities')}</option>${CITIES.filter(c => c !== 'Other').map(c => `<option ${H.city === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+      <h1>${gift ? t('giftTitle') : t('homeTitle')}</h1><p class="sub">${gift ? t('giftText') : t('homeText')}</p>
+      ${gift ? `<ol class="small" style="opacity:.95;padding-left:20px;margin:10px 0 0">${['g1','g2','g3','g4'].map(k => `<li>${t(k)}</li>`).join('')}</ol>` : ''}
+      <form class="search v2" id="h-search" role="search">${IC('search')}
         <input id="h-q" type="search" placeholder="${t('searchPh')}" value="${esc(H.q)}" aria-label="${t('searchPh')}">
-        <select id="h-city" aria-label="${t('city')}"><option value="">${t('allCities')}</option>${CITIES.filter(c => c !== 'Other').map(c => `<option ${H.city === c ? 'selected' : ''}>${c}</option>`).join('')}</select>
-        <button type="submit">${t('search')}</button>
+        <button type="submit" aria-label="${t('search')}">${IC('search')}</button>
       </form></div></section>
     <main class="wrap">
-      <div class="chips" role="group" aria-label="${t('productCategory')}">${['', ...PROD_CATS].map(c => `<button class="${H.cat === c ? 'sun' : 'ghost'}" data-cat="${c}">${c ? t('pc_' + c) : t('catAll')}</button>`).join('')}</div>
+      <div class="chips" role="group" aria-label="${t('productCategory')}">${['', ...PROD_CATS].map(c => `<button class="${H.cat === c ? 'sun' : 'ghost'}" data-cat="${c}" aria-pressed="${H.cat === c}">${c ? t('pc_' + c) : t('catAll')}</button>`).join('')}</div>
+      ${gift ? '' : `<a class="promo" href="?gift"><span style="font-size:26px" aria-hidden="true">🎁</span><span><b>${t('promoGiftTitle')}</b><span>${t('promoGiftText')}</span></span><span class="go" aria-hidden="true">→</span></a>`}
       <section id="h-feat"></section>
       <section id="h-drops"></section>
-      <div class="filters">
-        <input id="h-hood" placeholder="${t('hoodPh')}" value="${esc(H.hood)}" aria-label="${t('hood')}">
-        <input id="h-min" type="number" min="0" step="500" placeholder="${t('minPrice')}" value="${esc(H.min)}" aria-label="${t('minPrice')}">
-        <input id="h-max" type="number" min="0" step="500" placeholder="${t('maxPrice')}" value="${esc(H.max)}" aria-label="${t('maxPrice')}">
-        <select id="h-sort" aria-label="${t('sortBy')}">${['recommended','price_asc','price_desc'].map(k => `<option value="${k}" ${H.sort === k ? 'selected' : ''}>${t('sort_' + k)}</option>`).join('')}</select>
-      </div>
-      <div class="grid3 shop-prods" id="h-grid"><p class="muted">…</p></div>
+      <div class="sec-head"><h3>${H.city ? t('nearYouIn', { city: esc(H.city) }) : t('latestFinds')}</h3>
+        <details class="filt"${H.hood || H.min || H.max || H.sort !== 'recommended' ? ' open' : ''}><summary>${t('filters')}</summary>
+        <div class="filters">
+          <input id="h-hood" placeholder="${t('hoodPh')}" value="${esc(H.hood)}" aria-label="${t('hood')}">
+          <input id="h-min" type="number" min="0" step="500" placeholder="${t('minPrice')}" value="${esc(H.min)}" aria-label="${t('minPrice')}">
+          <input id="h-max" type="number" min="0" step="500" placeholder="${t('maxPrice')}" value="${esc(H.max)}" aria-label="${t('maxPrice')}">
+          <select id="h-sort" aria-label="${t('sortBy')}">${['recommended','price_asc','price_desc'].map(k => `<option value="${k}" ${H.sort === k ? 'selected' : ''}>${t('sort_' + k)}</option>`).join('')}</select>
+        </div></details></div>
+      <div class="pgrid" id="h-grid">${skeletons(6)}</div>
       <p style="text-align:center;margin-top:14px"><button class="ghost" id="h-more" hidden>${t('loadMore')}</button></p>
       ${gift ? '' : howItWorks()}
       <div class="grid2" style="margin-top:26px">
@@ -958,7 +1066,7 @@ async function renderHome(gift) {
   const rerun = () => { try { localStorage.setItem('bayam.city', H.city); } catch (e) {} keepInAddress(); loadProducts(false); side(); };
   $('h-search').onsubmit = e => { e.preventDefault(); H.q = $('h-q').value.trim(); H.city = $('h-city').value; rerun(); };
   $('h-city').onchange = e => { H.city = e.target.value; rerun(); };
-  root.querySelector('.chips').onclick = e => { const b = e.target.closest('[data-cat]'); if (!b) return; H.cat = b.dataset.cat; root.querySelectorAll('.chips button').forEach(x => x.className = x.dataset.cat === H.cat ? 'sun' : 'ghost'); keepInAddress(); loadProducts(false); };
+  root.querySelector('.chips').onclick = e => { const b = e.target.closest('[data-cat]'); if (!b) return; H.cat = b.dataset.cat; root.querySelectorAll('.chips button').forEach(x => { x.className = x.dataset.cat === H.cat ? 'sun' : 'ghost'; x.setAttribute('aria-pressed', x.dataset.cat === H.cat); }); keepInAddress(); loadProducts(false); };
   let tm; const deb = () => { clearTimeout(tm); tm = setTimeout(() => loadProducts(false), 400); };
   $('h-hood').oninput = e => { H.hood = e.target.value; deb(); };
   $('h-min').oninput = e => { H.min = e.target.value; deb(); };
@@ -968,7 +1076,7 @@ async function renderHome(gift) {
   async function side() {
     sb.rpc('browse_featured', { p_city: H.city || null, p_limit: 8 }).then(({ data: fe }) => {
       const el = $('h-feat'); if (!el) return;
-      el.innerHTML = (fe || []).length ? `<h3>${t('featured')}</h3><div class="grid3 shop-prods" style="margin-bottom:18px">${fe.map(prodCard).join('')}</div>` : '';
+      el.innerHTML = (fe || []).length ? `<div class="sec-head"><h3>${t('featured')}</h3></div><div class="pgrid" style="margin-bottom:8px">${fe.map(prodCard).join('')}</div>` : '';
     });
     const [{ data: drops }, { data: top }, { data: fresh }] = await Promise.all([
       sb.rpc('browse_drops', { p_city: H.city || null }), sb.rpc('browse_shops', { p_kind: 'top', p_city: H.city || null }), sb.rpc('browse_shops', { p_kind: 'new', p_city: H.city || null })]);
@@ -976,6 +1084,7 @@ async function renderHome(gift) {
     $('h-top').innerHTML = (top || []).map(shopChip).join('') || `<p class="small muted">${t('noTopYet')}</p>`;
     $('h-new').innerHTML = (fresh || []).map(shopChip).join('') || `<p class="small muted">${t('noNewYet')}</p>`;
   }
+  setBnav('buyer', 'home');
   loadProducts(false); side();
 }
 
@@ -1017,24 +1126,31 @@ async function renderProduct(id) {
   const sizes = [...new Set(V.map(v => v.size).filter(Boolean))], colors = [...new Set(V.map(v => v.color).filter(Boolean))];
   const sel = { size: sizes.length === 1 ? sizes[0] : null, color: colors.length === 1 ? colors[0] : null };
   const shareText = `${p.name}, ${fmt(p.price)} · ${s.name}\n${link}`;
-  root.innerHTML = `<main class="wrap">
-    <p class="small"><a href="?s=${encodeURIComponent(s.handle)}">← ${esc(s.name)}</a></p>
-    <div class="pdp">${thumb(p)}
-      <div><div class="row" style="justify-content:space-between;align-items:flex-start;flex-wrap:nowrap"><h1 style="font-size:clamp(26px,4vw,38px)">${esc(p.name)}</h1>
-          <button class="ghost" id="pd-fav" aria-pressed="${isFav(p.id)}" aria-label="${t('favourite')}" style="flex:none;font-size:22px;padding:0 12px">${isFav(p.id) ? '♥' : '♡'}</button></div>
-        <div class="price" style="font-size:26px;margin:8px 0">${fmt(p.price)}</div>
-        <p class="small muted" id="pd-meta"></p>
-        ${sizes.length ? `<label>${t('size')}</label><div class="chips" id="pd-sizes">${sizes.map(x => `<button type="button" data-size="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}
-        ${colors.length ? `<label>${t('colour')}</label><div class="chips" id="pd-colors">${colors.map(x => `<button type="button" data-color="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}
-        <button id="pd-buy" style="width:100%;margin:10px 0">${t('order')}</button>
+  const pct = s.deposit_percent || 20, rating = st.reviews ? String(st.rating).replace('.', lang === 'fr' ? ',' : '.') : '';
+  root.innerHTML = `<main class="wrap has-bar">
+    <div class="pdp2"><div class="gal">${thumb(p)}
+        <div class="tools"><a class="rbtn" href="?s=${encodeURIComponent(s.handle)}" aria-label="${t('backTo', { shop: esc(s.name) })}">${IC('back')}</a>
+          <span class="row" style="gap:10px"><button type="button" class="rbtn" id="pd-share" aria-label="${t('share')}">${IC('share')}</button>
+          <button type="button" class="rbtn" id="pd-fav" aria-pressed="${isFav(p.id)}" aria-label="${isFav(p.id) ? t('unfav') : t('favourite')}">${IC('heart')}</button></span></div></div>
+      <div class="det">
+        <div><h1>${esc(p.name)}</h1><div class="bigprice" style="margin-top:8px">${fmt(p.price)}</div>
+          <p class="meta-line" id="pd-meta" style="margin:6px 0 0"></p></div>
+        <a class="shopcard" href="?s=${encodeURIComponent(s.handle)}"><span class="avatar">${esc(s.name[0])}</span><span><b>${esc(s.name)}${s.verified ? `<span style="color:var(--ok)" title="${t('verified')}">${IC('verified', 'style="width:17px;height:17px"')}</span>` : ''}</b>
+          <span class="small muted">${rating ? '★ ' + rating + ' (' + st.reviews + ') · ' : ''}${esc(s.hood)}, ${esc(s.city)}</span></span><span class="go">${t('seeShop')}</span></a>
+        ${sizes.length ? `<div><label>${t('size')}</label><div class="chips" id="pd-sizes" style="margin:0">${sizes.map(x => `<button type="button" data-size="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>` : ''}
+        ${colors.length ? `<div><label>${t('colour')}</label><div class="chips" id="pd-colors" style="margin:0">${colors.map(x => `<button type="button" data-color="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>` : ''}
+        <div class="facts">
+          ${faresLine(s) ? `<div><span class="fi">${IC('truck')}</span><span><b>${t('factDelivery')}</b><span>${faresLine(s)}</span></span></div>` : ''}
+          <div><span class="fi">${IC('money')}</span><span><b>${pct >= 100 ? t('factFullTitle') : t('factDepTitle', { d: fmt(depOf(p.price, pct)), pct })}</b><span>${pct >= 100 ? t('factFullText') : t('factDepText')}</span></span></div>
+          <div><span class="fi ok">${IC('check')}</span><span><b>${t('factTrackTitle')}</b><span>${t('factTrackText')}</span></span></div>
+        </div>
         <div id="pd-rs"></div>
-        <div class="row"><a class="pill ok" style="min-height:44px;padding:0 16px;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(shareText)}">${t('shareWa')}</a><button class="ghost" id="pd-copy">${t('copyLink')}</button></div>
-        ${faresLine(s) ? `<p class="small" style="margin-top:12px">${faresLine(s)}</p>` : ''}
-        <a class="shop-chip" style="margin-top:16px" href="?s=${encodeURIComponent(s.handle)}"><span class="avatar">${esc(s.name[0])}</span><span><strong>${esc(s.name)}</strong>${s.verified ? ` <span class="pill ok">${t('verified')}</span>` : ''}<br><span class="small muted">${st.reviews ? '★ ' + String(st.rating).replace('.', lang === 'fr' ? ',' : '.') + ' (' + st.reviews + ') · ' : ''}${esc(s.hood)}, ${esc(s.city)}</span></span></a>
-        <p class="small" style="margin-top:14px">${t((s.deposit_percent || 20) >= 100 ? 'howPayFull' : 'howPayText', { pct: s.deposit_percent || 20 })}</p>
-        <p class="small"><button type="button" class="linkish" id="pd-report">${t('reportShop')}</button></p>
+        <div class="buybar"><span class="bp"><b>${fmt(p.price)}</b><span>${pct >= 100 ? t('payAllNow') : t('depNowShort', { d: fmt(depOf(p.price, pct)) })}</span></span>
+          <a class="btn wa" target="_blank" rel="noopener" href="${esc(waLink(s.phone, t('waAsk', { product: p.name, link })))}" aria-label="${t('askSeller')}" title="${t('askSeller')}">${WA_IC}</a>
+          <button id="pd-buy">${t('order')}</button></div>
+        <div class="subtle-row"><a target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(shareText)}">${t('shareWa')}</a><button type="button" class="linkish" id="pd-copy">${t('copyLink')}</button><button type="button" class="linkish" id="pd-report">${t('reportShop')}</button></div>
       </div></div>
-    ${(more || []).length ? `<h3 style="margin-top:26px">${t('moreFromShop')}</h3><div class="grid3 shop-prods">${more.map(m => prodCard({ ...m, shop_name: s.name, verified: s.verified, hood: s.hood })).join('')}</div>` : ''}
+    ${(more || []).length ? `<div class="sec-head" style="margin-top:30px"><h3>${t('moreFromShop')}</h3></div><div class="pgrid">${more.map(m => prodCard({ ...m, shop_name: s.name, verified: s.verified, hood: s.hood })).join('')}</div>` : ''}
   </main>${footer()}`;
   const match = () => V.find(v => (v.size || null) === (sizes.length ? sel.size : null) && (v.color || null) === (colors.length ? sel.color : null));
   const stockOf = (size, color) => V.filter(v => (size == null || v.size === size) && (color == null || v.color === color)).reduce((a, v) => a + v.stock, 0);
@@ -1043,9 +1159,9 @@ async function renderProduct(id) {
     root.querySelectorAll('[data-color]').forEach(b => { const on = b.dataset.color === sel.color; b.className = on ? 'sun' : 'ghost'; b.style.opacity = stockOf(sel.size, b.dataset.color) ? 1 : .45; });
     const va = V.length ? match() : null, need = V.length && !va;
     const left = !p.active ? 0 : V.length ? (va ? va.stock : stockOf(sel.size, sel.color)) : p.stock;
-    $('pd-meta').textContent = (left ? t('depositFrom', { d: fmt(depOf(p.price, s.deposit_percent)) }) + ' · ' + t('inStockN', { n: left }) : t('soldOut')) + ' · ' + t('pc_' + (p.category || 'other'));
+    $('pd-meta').textContent = (left ? t('inStockN', { n: left }) : t('soldOut')) + ' · ' + t('pc_' + (p.category || 'other'));
     const out = !p.active || (V.length ? (va && va.stock < 1) : p.stock < 1);
-    $('pd-buy').hidden = out; $('pd-buy').disabled = !!need; $('pd-buy').textContent = need ? t('pickFirst') : t('order');
+    $('pd-buy').hidden = out; root.querySelector('.buybar').hidden = out; $('pd-buy').disabled = !!need; $('pd-buy').textContent = need ? t('pickFirst') : t('order');
     $('pd-rs').innerHTML = out && p.active ? restockForm(p, va) : ''; if (out && p.active) bindRestock(p, va);
   };
   root.querySelectorAll('[data-size]').forEach(b => b.onclick = () => { sel.size = b.dataset.size; update(); });
@@ -1054,7 +1170,8 @@ async function renderProduct(id) {
   $('pd-buy').onclick = () => orderDialog(s, p, V.length ? match() : null);
   $('pd-copy').onclick = e => copy(link, e.target);
   $('pd-report').onclick = () => reportDialog(s);
-  $('pd-fav').onclick = e => { const on = toggleFav(p.id); e.currentTarget.textContent = on ? '♥' : '♡'; e.currentTarget.setAttribute('aria-pressed', on); };
+  $('pd-fav').onclick = e => { const on = toggleFav(p.id); e.currentTarget.setAttribute('aria-pressed', on); e.currentTarget.setAttribute('aria-label', on ? t('unfav') : t('favourite')); };
+  $('pd-share').onclick = async e => { if (navigator.share) { try { await navigator.share({ title: p.name, text: p.name + ', ' + fmt(p.price), url: link }); } catch (x) {} } else copy(link, $('pd-copy')); };
 }
 
 /* ---------- sizes & colours, restock, favourites, fares ---------- */
@@ -1131,7 +1248,8 @@ function bindRestock(p, va) {
 async function renderFavs() {
   document.title = t('favourites') + ' · Boutikwat';
   const ids = favs();
-  root.innerHTML = `<main class="wrap"><h2>${t('favourites')}</h2><p class="muted small">${t('favsHelp')}</p><div class="grid3 shop-prods" id="fv"><p class="muted">…</p></div></main>${footer()}`;
+  setTimeout(() => setBnav('buyer', 'fav'));
+  root.innerHTML = `<main class="wrap"><h2>${t('favourites')}</h2><p class="muted small">${t('favsHelp')}</p><div class="pgrid" id="fv"><p class="muted">…</p></div></main>${footer()}`;
   if (!ids.length) { $('fv').innerHTML = `<div class="empty" style="grid-column:1/-1">${t('noFavs')}<br><a href="./">${t('backHome')}</a></div>`; return; }
   const { data: ps } = await sb.from('products').select('*').in('id', ids).eq('active', true);
   const sids = [...new Set((ps || []).map(p => p.shop_id))];
@@ -1440,20 +1558,23 @@ async function renderShop(handle) {
       <div class="row small">${s.verified ? `<span class="pill ok">${t('verified')}</span>` : ''}${effPlan(s) === 'premium' ? `<span class="pill sun">Premium</span>` : effPlan(s) === 'pro' ? `<span class="pill">Pro</span>` : ''}${st.reviews ? `<span class="stars">★ ${String(st.rating).replace('.', lang === 'fr' ? ',' : '.')} (${st.reviews})</span>` : ''}<span class="muted">${esc(s.hood)}, ${esc(s.city)}</span>${st.streak >= 7 ? `<span class="pill sun">${t('hot')}</span>` : ''}</div></div></div>
     ${drop ? `<div class="drop-strip"><span><b>${esc(drop.name)}</b> · ${new Date(drop.starts_at).toLocaleString(loc(), { weekday: 'long', hour: '2-digit', minute: '2-digit' })}</span><button class="sun" id="remind" style="min-height:38px">${t('remindMe')}</button></div>` : ''}
     <div class="grid2 shop-grid">
-      <div class="grid3 shop-prods">${(prods || []).map(p => `<div class="card prod"><a class="prod-link" href="?p=${encodeURIComponent(p.id)}">${thumb(p)}<strong>${esc(p.name)}</strong></a><div><div class="price">${fmt(p.price)}</div><span class="small muted">${p.stock ? t('depositFrom', { d: fmt(depOf(p.price, s.deposit_percent)) }) : t('soldOut')}</span></div>
-        ${hasVar.has(p.id) || !p.stock ? `<a class="hdr-btn" style="justify-content:center;background:${p.stock ? 'var(--coral)' : 'var(--line)'};color:${p.stock ? '#fff' : 'var(--ink)'}" href="?p=${encodeURIComponent(p.id)}">${p.stock ? t('chooseSize') : t('notifyMe')}</a>` : `<button data-buy="${p.id}">${t('order')}</button>`}</div>`).join('') || `<div class="empty">${t('noProductsPublic')}</div>`}</div>
+      <div class="pgrid" style="align-content:start">${(prods || []).map(p => `<div class="pcard"><a class="pl" href="?p=${encodeURIComponent(p.id)}">${thumb(p)}<div class="pi"><span class="pp">${fmt(p.price)}</span><span class="pn">${esc(p.name)}</span><span class="ps">${p.stock ? t('depositFrom', { d: fmt(depOf(p.price, s.deposit_percent)) }) : t('soldOut')}</span></div></a>
+        <button type="button" class="favbtn" data-fav="${esc(p.id)}" aria-pressed="${isFav(p.id)}" aria-label="${isFav(p.id) ? t('unfav') : t('favourite')}">${IC('heart')}</button>
+        <div style="padding:0 12px 12px">${hasVar.has(p.id) || !p.stock ? `<a class="btn${p.stock ? '' : ' ghost'}" style="width:100%;min-height:40px;font-size:14px" href="?p=${encodeURIComponent(p.id)}">${p.stock ? t('chooseSize') : t('notifyMe')}</a>` : `<button data-buy="${p.id}" style="width:100%;min-height:40px;font-size:14px">${t('order')}</button>`}</div></div>`).join('') || `<div class="empty">${t('noProductsPublic')}</div>`}</div>
       <div class="card"><h3>${t('howPay')}</h3><p class="small">${t((s.deposit_percent || 20) >= 100 ? 'howPayFull' : 'howPayText', { pct: s.deposit_percent || 20 })}</p>
         <p class="small"><a href="?t=">${t('trackLink')}</a></p>
         <h3 style="margin-top:14px">${t('reviews')}</h3>${(revs || []).map(r => `<div class="review"><span class="stars">${'★'.repeat(r.rating)}</span> <strong>${esc(r.buyer_name)}</strong><div class="small">${esc(r.body || '')}</div></div>`).join('') || `<p class="small muted">${t('noReviews')}</p>`}
         <p class="small muted">${t('reviewRule')}</p>
         <p class="small"><button type="button" class="linkish" id="report">${t('reportShop')}</button></p></div></div></main>${footer()}`;
   $('report').onclick = () => reportDialog(s);
+  setBnav('buyer', '');
   if (drop) $('remind').onclick = async e => { e.target.disabled = true; let k = 'bayam.r.' + drop.id, done = false; try { done = !!localStorage.getItem(k); localStorage.setItem(k, '1'); } catch (x) {} if (!done) await sb.rpc('remind_drop', { p_drop: drop.id }); e.target.textContent = t('reminderSet'); };
   root.onclick = e => { const b = e.target.closest('[data-buy]'); if (b) orderDialog(s, prods.find(p => p.id === b.dataset.buy)); };
 }
 function orderDialog(s, p, va) {
   const f = $('dlg-form');
-  f.innerHTML = `<h3>${t('orderTitle', { name: esc(p.name) })}</h3>
+  f.innerHTML = `<div class="sheet-grab" aria-hidden="true"></div><h3>${t('orderSheetTitle')}</h3>
+    <div class="mini">${thumb(p)}<span><b>${esc(p.name)}</b><span class="small muted">${va ? esc(vLabel(va)) + ' · ' : ''}${esc(s.name)}</span></span><span class="mp">${fmt(p.price)}</span></div>
     <label for="o-name">${t('yourName')}</label><input id="o-name" required maxlength="60" autocomplete="name">
     <label for="o-phone">${t('yourPhone')}</label><input id="o-phone" type="tel" required autocomplete="tel" placeholder="6 77 00 00 00">
     <p class="small muted">${t('buyerPhoneHint')}</p>
@@ -1462,14 +1583,14 @@ function orderDialog(s, p, va) {
       <label for="o-rphone">${t('recPhone')}</label><input id="o-rphone" type="tel" placeholder="6 77 00 00 00"><p class="small muted">${t('recHint')}</p></div>
     <label for="o-hood">${t('deliveryHood')}</label><input id="o-hood" required maxlength="80" placeholder="Akwa, ${esc(s.city)}">
     <label for="o-ref">${t('refCode')}</label><input id="o-ref" maxlength="20">
-    <label>${t('payWith')}</label>
-    <div class="pay-opts"><label><input type="radio" name="pay" value="mtn_momo" checked>MTN MoMo</label><label><input type="radio" name="pay" value="orange_money">Orange Money</label></div>
-    <div class="sum"><div><span>${esc(p.name)}${va ? ' · ' + esc(vLabel(va)) : ''}</span><span>${fmt(p.price)}</span></div><div class="muted"><span>${t('depositNow', { pct: s.deposit_percent || 20 })}</span><span>≈ ${fmt(depOf(p.price, s.deposit_percent))}</span></div></div>
+    <label>${t('youWillSend')}</label>
+    <div class="pay-opts"><label><input type="radio" name="pay" value="mtn_momo" checked><span class="dot" style="background:#ffcc00"></span>MTN MoMo</label><label><input type="radio" name="pay" value="orange_money"><span class="dot" style="background:#ff7900"></span>Orange Money</label></div>
+    <div class="sum"><div><span>${t('total')}</span><span>${fmt(p.price)}</span></div><div class="strong hl"><span>${t('depositNow', { pct: s.deposit_percent || 20 })}</span><span>≈ ${fmt(depOf(p.price, s.deposit_percent))}</span></div><div class="muted"><span>${t('payRider')}</span><span>≈ ${fmt(p.price - depOf(p.price, s.deposit_percent))}</span></div></div>
     ${faresLine(s) ? `<p class="small muted">${faresLine(s)}</p>` : ''}
     <p class="err" id="o-err"></p>
     <label style="display:flex;gap:10px;align-items:flex-start;color:var(--ink);font-weight:400;margin-top:8px" class="small"><input id="o-ok" type="checkbox" required style="width:auto;min-height:0;margin-top:3px">
       <span>${t('consentBuyer')} <a href="?terms" target="_blank" rel="noopener">${t('termsLink')}</a> · <a href="?privacy" target="_blank" rel="noopener">${t('privacyLink')}</a></span></label>
-    <div class="row" style="justify-content:flex-end"><button type="button" class="ghost" id="o-x">${t('close')}</button><button type="submit" id="o-go">${t('placeOrder')}</button></div>`;
+    <div class="dlg-actions"><button type="submit" id="o-go">${t('confirmOrder')}</button><button type="button" class="ghost" id="o-x">${t('close')}</button></div>`;
   let giftMode = false; try { giftMode = sessionStorage.getItem('bayam.gift') === '1'; } catch (x) {}
   $('o-x').onclick = () => $('dlg').close();
   const syncRec = () => {
@@ -1492,13 +1613,13 @@ function orderDialog(s, p, va) {
     if (error) { $('o-go').disabled = false; $('o-err').textContent = errText(error); return; }
     const o = data[0], phone = $('o-phone').value;
     try { localStorage.setItem('bayam.phone', phone); } catch (x) {}
-    f.innerHTML = `<h3>${t('orderedTitle')}</h3><p class="small muted">${t('yourCode')}</p><div class="big-code">${esc(o.tracking_code)}</div>
+    f.innerHTML = `<div class="sheet-grab" aria-hidden="true"></div><h3>${t('orderedTitle')}</h3><p class="small muted">${t('yourCode')}</p><div class="big-code">${esc(o.tracking_code)}</div>
       <div class="sum">${o.discount ? `<div><span>${t('discount')}</span><span>−${fmt(o.discount)}</span></div>` : ''}<div><strong>${t('depositNow', { pct: s.deposit_percent || 20 })}</strong><strong>${fmt(o.deposit)}</strong></div><div class="muted"><span>${t('payRider')}</span><span>${fmt(o.balance)}</span></div></div>
       <p class="small">${t('sendDeposit', { dep: fmt(o.deposit), pay: PAY[o.pay_method], phone: esc(s.phone), code: esc(o.tracking_code) })}</p>
       ${isCmMobile(phone) ? '' : `<p class="small muted">${t('abroadPay')}</p>`}
-      <div class="row"><a class="pill ok" style="min-height:44px;padding:0 16px;text-decoration:none" target="_blank" rel="noopener" href="${esc(waLink(s.phone, t('waSeller', { product: p.name, code: o.tracking_code, dep: fmt(o.deposit) })))}">${t('tellSeller')}</a>
-      <a href="?t=${encodeURIComponent(o.tracking_code)}">${t('trackLink')}</a></div>
-      <div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" id="o-done">${t('close')}</button></div>`;
+      <div class="dlg-actions"><a class="btn wa" target="_blank" rel="noopener" href="${esc(waLink(s.phone, t('waSeller', { product: p.name, code: o.tracking_code, dep: fmt(o.deposit) })))}">${WA_IC} ${t('tellSeller')}</a>
+      <a class="btn ghost" href="?t=${encodeURIComponent(o.tracking_code)}">${t('trackLink')}</a>
+      <button type="button" class="ghost" id="o-done">${t('close')}</button></div>`;
     $('o-done').onclick = () => { $('dlg').close(); renderShop(s.handle); };
   };
   $('dlg').showModal();
@@ -1510,15 +1631,18 @@ function renderTrack(code) {
   root.innerHTML = `<main class="wrap" style="max-width:640px"><h2>${t('trackTitle')}</h2>
     <form class="card" id="tr"><div class="grid2" style="gap:10px"><div><label for="tr-code">${t('code')}</label><input id="tr-code" required value="${esc(code || '')}" style="text-transform:uppercase"></div>
       <div><label for="tr-phone">${t('yourPhone')}</label><input id="tr-phone" type="tel" required value="${esc(phone)}"></div></div>
-      <p class="err" id="tr-err"></p><button type="submit">${t('track')}</button></form><div id="tr-out" style="margin-top:16px"></div></main>`;
+      <p class="err" id="tr-err"></p><button type="submit">${t('track')}</button></form><div id="tr-out" style="margin-top:16px"></div></main>${footer()}`;
+  setBnav('buyer', 'orders');
   $('tr').onsubmit = async e => {
     e.preventDefault(); $('tr-err').textContent = '';
     const { data, error } = await sb.rpc('track_order', { p_code: $('tr-code').value, p_phone: $('tr-phone').value });
     if (error || !data || !data.length) { $('tr-err').textContent = error ? errText(error) : t('e_order_not_found'); $('tr-out').innerHTML = ''; return; }
     const o = data[0], i = STATUS.indexOf(o.status);
-    $('tr-out').innerHTML = `<div class="card order"><div class="top"><div><strong>${esc(o.product_name)}</strong>${o.variant_label ? ` <span class="pill">${esc(o.variant_label)}</span>` : ''}<div class="small muted"><a href="?s=${encodeURIComponent(o.shop_handle)}">${esc(o.shop_name)}</a></div></div><span class="pill ${o.status === 'delivered' ? 'ok' : ''}">${t('s_' + o.status)}</span></div>
-      ${o.status !== 'cancelled' ? `<div class="steps">${STATUS.map((_, k) => `<div class="${k <= i ? 'done' : ''}"></div>`).join('')}</div>` : ''}
-      <div class="small">${t('trackMoney', { dep: fmt(o.deposit), bal: fmt(o.price - o.discount - o.deposit) })}${o.rider_name ? ' · ' + t('rider') + ' ' + esc(o.rider_name) : ''}</div></div>
+    const done = o.status === 'delivered', bal = o.price - o.discount - o.deposit;
+    $('tr-out').innerHTML = `<div class="trk-head"><div class="small">${t('code')} ${esc(o.tracking_code || $('tr-code').value.toUpperCase())}</div><h2>${t('s_' + o.status)}</h2>
+        <div class="small">${esc(o.product_name)}${o.variant_label ? ' · ' + esc(o.variant_label) : ''} · <a style="color:#fff" href="?s=${encodeURIComponent(o.shop_handle)}">${esc(o.shop_name)}</a></div></div>
+      ${o.status !== 'cancelled' ? `<div class="card"><ol class="timeline">${STATUS.map((k, n) => `<li class="${n < i || done ? 'done' : n === i ? 'now' : 'todo'}"><span class="dot">${n < i || done ? IC('check') : ''}</span><span><b>${t('s_' + k)}</b>${n === i && !done ? `<span>${t('tl_' + k)}</span>` : ''}</span></li>`).join('')}</ol></div>` : ''}
+      <div class="sum" style="margin-top:12px"><div><span>${t('depPaidLabel')}</span><span>${fmt(o.deposit)}</span></div><div class="strong"><span>${done ? t('balPaid') : t('payRider')}</span><span>${fmt(bal)}</span></div>${o.rider_name ? `<div class="muted"><span>${t('rider')}</span><span>${esc(o.rider_name)}</span></div>` : ''}</div>
       ${o.my_referral_code ? `<div class="card" style="margin-top:12px"><h3>${t('yourRef')}</h3><p class="small">${t('yourRefText')}</p><div class="link-box"><code>${esc(o.my_referral_code)}</code><button class="sun" id="tr-copy">${t('copy')}</button></div></div>` : ''}
       ${o.can_review ? `<form class="card" id="rv" style="margin-top:12px"><h3>${t('leaveReview')}</h3>
         <label for="rv-stars">${t('stars')}</label><select id="rv-stars">${[5,4,3,2,1].map(n => `<option value="${n}">${'★'.repeat(n)}</option>`).join('')}</select>
