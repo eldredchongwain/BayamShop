@@ -312,6 +312,17 @@ async function stripeWebhook(req: Request) {
     if (subId) await rpc('record_card_renewal', { p_subscription: subId, p_invoice: o.id, p_amount: o.amount_paid, p_until: iso(end) });
   } else if (ev.type === 'customer.subscription.deleted' || (ev.type === 'customer.subscription.updated' && o.cancel_at_period_end)) {
     await db(`shops?stripe_subscription_id=eq.${o.id}`, { method: 'PATCH', body: JSON.stringify({ auto_renew: false }) });
+  } else if (ev.type === 'charge.refunded' || ev.type === 'charge.dispute.created') {
+    // Shown on the admin page's Alerts tab.
+    const dispute = ev.type === 'charge.dispute.created';
+    const charge = dispute ? await stripe(`charges/${o.charge}`, {}, 'GET').catch(() => null) : o;
+    const customer = charge?.customer;
+    const [shop] = customer ? await db(`shops?stripe_customer_id=eq.${encodeURIComponent(customer)}&select=id`) : [];
+    await db('payment_alerts?on_conflict=kind,provider_ref', {
+      method: 'POST', headers: { Prefer: 'resolution=ignore-duplicates,return=minimal' },
+      body: JSON.stringify({ kind: dispute ? 'dispute' : 'refund', provider: 'stripe', provider_ref: o.id, shop_id: shop?.id ?? null,
+        amount: dispute ? o.amount : o.amount_refunded, currency: o.currency, reason: dispute ? o.reason : (o.refunds?.data?.[0]?.reason ?? null) }),
+    });
   }
   return json({ received: true });
 }

@@ -1145,14 +1145,16 @@ async function renderFavs() {
 const A = (en, fr) => lang === 'fr' ? fr : en;
 const dt = d => d ? new Date(d).toLocaleString(loc(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
 const dd = d => d ? new Date(d).toLocaleDateString(loc(), { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-let ADM = { tab: 'review', q: '' };
+let ADM = { tab: 'insights', q: '', period: 'week', alerts: null };
 async function renderAdmin() {
   document.title = 'Admin · Boutikwat';
   const { data: ok } = await sb.rpc('is_admin');
   if (!ok) { root.innerHTML = `<main class="wrap"><div class="empty">${A('This page is for Boutikwat admins only.', 'Cette page est réservée aux administrateurs de Boutikwat.')}<br><a href="./">${t('backHome')}</a></div></main>`; return; }
   const { data: o, error } = await sb.rpc('admin_overview');
   if (error) { root.innerHTML = `<main class="wrap"><p class="err">${esc(errText(error))}</p></main>`; return; }
-  const tabs = [['review', A('To check', 'À vérifier'), o.to_review], ['requests', A('Plan requests', 'Demandes'), o.open_requests], ['payments', A('Payments', 'Paiements')], ['shops', A('Shops', 'Boutiques')], ['reports', A('Reports', 'Signalements'), o.hidden_shops]];
+  if (!ADM.alerts) { const { data: al } = await sb.rpc('admin_alerts'); ADM.alerts = al || []; }
+  const serious = ADM.alerts.filter(x => x.severity >= 2).length;
+  const tabs = [['insights', A('Insights', 'Indicateurs')], ['alerts', A('Alerts', 'Alertes'), serious], ['review', A('To check', 'À vérifier'), o.to_review], ['requests', A('Plan requests', 'Demandes'), o.open_requests], ['payments', A('Payments', 'Paiements')], ['shops', A('Shops', 'Boutiques')], ['reports', A('Reports', 'Signalements'), o.hidden_shops]];
   root.innerHTML = `<section class="hero"><div class="wrap"><h1>Admin</h1>
       <div class="stats" style="grid-template-columns:repeat(auto-fill,minmax(min(140px,100%),1fr))">
         <div><b>${o.shops}</b><span>${A('shops', 'boutiques')} (+${o.new_shops_7d} ${A('this week', 'cette semaine')})</span></div>
@@ -1163,8 +1165,132 @@ async function renderAdmin() {
       </div></div></section>
     <nav class="tabs"><div class="wrap" role="tablist">${tabs.map(([k, n, c]) => `<button role="tab" data-atab="${k}" aria-selected="${ADM.tab === k}">${n}${c ? ` <span class="pill sun">${c}</span>` : ''}</button>`).join('')}</div></nav>
     <main class="wrap" id="aview"><p class="muted">…</p></main>`;
-  root.querySelector('nav.tabs').onclick = e => { const b = e.target.closest('[data-atab]'); if (b) { ADM.tab = b.dataset.atab; renderAdmin(); } };
-  await ({ review: admReview, requests: admRequests, payments: admPayments, shops: admShops, reports: admReports })[ADM.tab]();
+  root.querySelector('nav.tabs').onclick = e => { const b = e.target.closest('[data-atab]'); if (b) { ADM.tab = b.dataset.atab; ADM.alerts = null; renderAdmin(); } };
+  await ({ insights: admInsights, alerts: admAlerts, review: admReview, requests: admRequests, payments: admPayments, shops: admShops, reports: admReports })[ADM.tab]();
+}
+/* ---------- admin: Insights (for tracking, funders and investors) ---------- */
+const pct = (a, b) => (b ? Math.round(100 * a / b) + ' %' : '–');
+function barChart(series, key, { money = false, lines = null } = {}) {
+  // Simple bar chart drawn as SVG: one bar per period, value above the latest bar and the highest bar.
+  const keys = lines || [key], W = 640, H = 200, padL = 8, padR = 8, top = 22, bottom = 26;
+  const vals = series.map(s => keys.map(k => +s[k] || 0)), max = Math.max(1, ...vals.flat());
+  const n = series.length, band = (W - padL - padR) / n, bw = Math.max(4, Math.min(34, band * 0.62 / keys.length));
+  const y = v => top + (H - top - bottom) * (1 - v / max), colors = ['#e9482c', '#1d140e'];
+  const label = s => { const d = new Date(s.start); return ADM.period === 'month' ? d.toLocaleDateString(loc(), { month: 'short' }) : d.toLocaleDateString(loc(), { day: 'numeric', month: 'short' }); };
+  const show = v => money ? num(v) : String(v);
+  const peak = vals.reduce((bi, v, i) => (v[0] > vals[bi][0] ? i : bi), 0);
+  let bars = '';
+  series.forEach((s, i) => keys.forEach((k, j) => {
+    const v = +s[k] || 0, x = padL + band * i + (band - bw * keys.length) / 2 + j * bw, yy = y(v);
+    bars += `<rect x="${x.toFixed(1)}" y="${yy.toFixed(1)}" width="${(bw - 1).toFixed(1)}" height="${Math.max(0, H - bottom - yy).toFixed(1)}" rx="2" fill="${colors[j]}"${j ? ' opacity=".75"' : ''}><title>${esc(label(s))}: ${show(v)}</title></rect>`;
+    if (j === 0 && v > 0 && (i === n - 1 || i === peak)) bars += `<text x="${(x + bw / 2).toFixed(1)}" y="${(yy - 6).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="700" fill="#1d140e">${show(v)}</text>`;
+  }));
+  const every = Math.ceil(n / 6);
+  const xl = series.map((s, i) => (i % every === 0 || i === n - 1) ? `<text x="${(padL + band * i + band / 2).toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="#7a6a5e">${esc(label(s))}</text>` : '').join('');
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" style="display:block"><line x1="${padL}" x2="${W - padR}" y1="${H - bottom}" y2="${H - bottom}" stroke="#e6d9cc"/>${bars}${xl}</svg>`;
+}
+async function admInsights() {
+  const v = $('aview'), per = ADM.period;
+  const { data: d, error } = await sb.rpc('admin_insights', { p_period: per, p_count: 12 });
+  if (error || !d) { v.innerHTML = `<p class="err">${esc(errText(error))}</p>`; return; }
+  ADM.insights = d;
+  const k = d.kpis, S = d.series || [];
+  const last = S[S.length - 1] || {}, prev = S[S.length - 2] || {};
+  const trend = key => { const a = +last[key] || 0, b = +prev[key] || 0; if (!b) return a ? A('new', 'nouveau') : ''; const c = Math.round(100 * (a - b) / b); return (c >= 0 ? '+' : '') + c + ' % ' + (per === 'month' ? A('vs last month', 'vs mois dernier') : A('vs last week', 'vs semaine dernière')); };
+  const tile = (value, label, sub = '') => `<div class="ins-tile"><b>${value}</b><span>${label}</span>${sub ? `<small>${sub}</small>` : ''}</div>`;
+  const group = (title, tiles) => `<section class="ins-group"><h3>${title}</h3><div class="ins-tiles">${tiles.join('')}</div></section>`;
+  const chart = (title, note, html) => `<div class="card ins-chart"><h4>${title}</h4>${note ? `<p class="small muted">${note}</p>` : ''}${html}</div>`;
+  const funnelNames = { signed_up: A('Opened a shop', 'Boutique ouverte'), added_product: A('Added a product', 'Produit ajouté'), first_order: A('Got an order', 'Commande reçue'), first_delivery: A('Delivered an order', 'Commande livrée'), paid_plan: A('Paid for a plan', 'Formule payée') };
+  const f0 = (d.funnel?.[0]?.n) || 0;
+  v.innerHTML = `<div class="row no-print" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+      <h2 style="margin:0">${A('Insights', 'Indicateurs')}</h2>
+      <div class="row" style="gap:6px;flex-wrap:wrap">
+        <div class="seg" role="group" aria-label="${A('Period', 'Période')}"><button class="${per === 'week' ? 'sun' : 'ghost'}" data-per="week">${A('Weeks', 'Semaines')}</button><button class="${per === 'month' ? 'sun' : 'ghost'}" data-per="month">${A('Months', 'Mois')}</button></div>
+        <button class="ghost" id="ins-csv">${A('Download CSV', 'Télécharger CSV')}</button><button class="ghost" id="ins-print">${A('Print / PDF', 'Imprimer / PDF')}</button></div></div>
+    <p class="small muted">${A('Boutikwat in numbers', 'Boutikwat en chiffres')} · ${dt(d.generated_at)}${d.test_shops_left_out ? ' · ' + A(`${d.test_shops_left_out} test shop(s) left out`, `${d.test_shops_left_out} boutique(s) de test exclue(s)`) : ''}. ${A('Value sold counts delivered orders (price minus discount). Plan money counts paid Pro and Premium plans.', 'La valeur vendue compte les commandes livrées (prix moins remise). L’argent des formules compte les formules Pro et Premium payées.')}</p>
+    ${group(A('Sellers', 'Vendeurs'), [
+      tile(num(k.shops), A('shops', 'boutiques'), `+${num(k.shops_new_30d)} ${A('in 30 days', 'en 30 jours')}`),
+      tile(num(k.shops_active_30d), A('active shops (30 days)', 'boutiques actives (30 j)'), A('got at least one order', 'au moins une commande')),
+      tile(num(k.products_live), A('products on sale', 'produits en vente'), `${num(k.shops_with_products)} ${A('shops with products', 'boutiques avec produits')}`),
+      tile(num(k.cities), A('cities', 'villes'))])}
+    ${group(A('Sales through Boutikwat shops', 'Ventes dans les boutiques Boutikwat'), [
+      tile(fmt(k.gmv), A('value sold, all time', 'valeur vendue, total'), `${fmt(k.gmv_30d)} ${A('in 30 days', 'en 30 jours')}`),
+      tile(num(k.orders), A('orders', 'commandes'), `${num(k.orders_30d)} ${A('in 30 days', 'en 30 jours')}`),
+      tile(pct(k.delivered, k.orders), A('orders delivered', 'commandes livrées'), `${num(k.delivered)} ${A('delivered', 'livrées')} · ${num(k.expired)} ${A('never paid', 'jamais payées')}`),
+      tile(fmt(k.avg_order_value), A('average order', 'commande moyenne'))])}
+    ${group(A('Buyers', 'Acheteurs'), [
+      tile(num(k.buyers), A('buyers', 'acheteurs'), A('different phone numbers', 'numéros différents')),
+      tile(pct(k.repeat_buyers, k.buyers), A('came back', 'sont revenus'), `${num(k.repeat_buyers)} ${A('with 2+ deliveries', 'avec 2+ livraisons')}`),
+      tile(num(k.gift_orders), A('gift orders', 'commandes cadeau'), A('delivered to someone else', 'livrées à quelqu’un d’autre')),
+      tile(k.avg_rating ?? '–', A('average rating', 'note moyenne'), `${num(k.reviews)} ${A('reviews', 'avis')}`)])}
+    ${group(A('Boutikwat revenue', 'Revenus Boutikwat'), [
+      tile(fmt(k.mrr), A('monthly recurring (MRR)', 'récurrent mensuel (MRR)'), `${num(k.pro)} Pro · ${num(k.premium)} Premium`),
+      tile(fmt(k.plan_revenue_30d), A('plan money, 30 days', 'formules, 30 jours'), `${fmt(k.plan_revenue_total)} ${A('all time', 'au total')}`),
+      tile(pct(k.paying_shops, k.shops), A('shops paying now', 'boutiques qui paient'), `${num(k.ever_paid_shops)} ${A('have paid at least once', 'ont payé au moins une fois')}`),
+      tile(num(k.referral_orders), A('orders from referrals', 'commandes par parrainage'))])}
+    <div class="ins-charts">
+      ${chart(A('Shops on Boutikwat', 'Boutiques sur Boutikwat'), A('total at the end of each period', 'total à la fin de chaque période'), barChart(S, 'total_shops'))}
+      ${chart(A('Active shops', 'Boutiques actives'), A('shops that got at least one order', 'boutiques avec au moins une commande'), barChart(S, 'active_shops'))}
+      ${chart(A('Orders and deliveries', 'Commandes et livraisons'), `<span class="key" style="--c:#e9482c"></span>${A('orders', 'commandes')} <span class="key" style="--c:#1d140e"></span>${A('delivered', 'livrées')}`, barChart(S, null, { lines: ['orders', 'delivered'] }))}
+      ${chart(A('Value sold (FCFA)', 'Valeur vendue (FCFA)'), A('delivered orders', 'commandes livrées'), barChart(S, 'gmv', { money: true }))}
+      ${chart(A('Plan money (FCFA)', 'Formules payées (FCFA)'), A('Pro and Premium payments', 'paiements Pro et Premium'), barChart(S, 'plan_revenue', { money: true }))}
+      ${chart(A('New buyers', 'Nouveaux acheteurs'), A('first order from a new number', 'première commande d’un nouveau numéro'), barChart(S, 'new_buyers'))}
+    </div>
+    <div class="grid2" style="margin-top:18px">
+      <div class="card"><h4>${A('From sign-up to paying', 'De l’inscription au paiement')}</h4>
+        ${(d.funnel || []).map(f => `<div class="ins-funnel"><span>${funnelNames[f.step]}</span><div class="bar"><i style="width:${f0 ? Math.max(2, 100 * f.n / f0) : 0}%"></i></div><b>${num(f.n)}</b><small>${pct(f.n, f0)}</small></div>`).join('')}</div>
+      <div class="card"><h4>${A('By city', 'Par ville')}</h4><table class="ins-table"><thead><tr><th>${A('City', 'Ville')}</th><th>${A('Shops', 'Boutiques')}</th><th>${A('Orders', 'Commandes')}</th><th>${A('Value sold', 'Valeur vendue')}</th></tr></thead>
+        <tbody>${(d.by_city || []).map(c => `<tr><td>${esc(c.city)}</td><td>${num(c.shops)}</td><td>${num(c.orders)}</td><td>${fmt(c.gmv)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="card"><h4>${A('By category', 'Par catégorie')}</h4><table class="ins-table"><thead><tr><th>${A('Category', 'Catégorie')}</th><th>${A('Orders', 'Commandes')}</th><th>${A('Value sold', 'Valeur vendue')}</th></tr></thead>
+        <tbody>${(d.by_category || []).map(c => `<tr><td>${esc(t('pc_' + c.category))}</td><td>${num(c.orders)}</td><td>${fmt(c.gmv)}</td></tr>`).join('') || `<tr><td colspan="3" class="muted">${A('No orders yet.', 'Pas encore de commandes.')}</td></tr>`}</tbody></table></div>
+      <div class="card"><h4>${A('Top shops, last 30 days', 'Meilleures boutiques, 30 derniers jours')}</h4><table class="ins-table"><thead><tr><th>${A('Shop', 'Boutique')}</th><th>${A('City', 'Ville')}</th><th>${A('Delivered', 'Livrées')}</th><th>${A('Value sold', 'Valeur vendue')}</th></tr></thead>
+        <tbody>${(d.top_shops || []).map(s => `<tr><td><a href="?s=${encodeURIComponent(s.handle)}" target="_blank" rel="noopener">${esc(s.name)}</a></td><td>${esc(s.city)}</td><td>${num(s.delivered)}</td><td>${fmt(s.gmv)}</td></tr>`).join('') || `<tr><td colspan="4" class="muted">${A('No deliveries in the last 30 days.', 'Aucune livraison ces 30 derniers jours.')}</td></tr>`}</tbody></table></div>
+    </div>`;
+  v.querySelectorAll('[data-per]').forEach(b => b.onclick = () => { ADM.period = b.dataset.per; admInsights(); });
+  $('ins-print').onclick = () => window.print();
+  $('ins-csv').onclick = () => {
+    const q = s => '"' + String(s ?? '').replace(/"/g, '""') + '"';
+    const rows = [[A('Boutikwat insights', 'Indicateurs Boutikwat'), new Date(d.generated_at).toISOString()], [], [A('Indicator', 'Indicateur'), A('Value', 'Valeur')]];
+    for (const [key, val] of Object.entries(k)) rows.push([key, val ?? '']);
+    rows.push([], [A('Period start', 'Début de période'), 'total_shops', 'new_shops', 'active_shops', 'orders', 'delivered', 'gmv_fcfa', 'plan_revenue_fcfa', 'new_buyers']);
+    for (const s of S) rows.push([String(s.start).slice(0, 10), s.total_shops, s.new_shops, s.active_shops, s.orders, s.delivered, s.gmv, s.plan_revenue, s.new_buyers]);
+    rows.push([], ['city', 'shops', 'orders', 'gmv_fcfa']); for (const c of d.by_city || []) rows.push([c.city, c.shops, c.orders, c.gmv]);
+    rows.push([], ['category', 'orders', 'gmv_fcfa']); for (const c of d.by_category || []) rows.push([c.category, c.orders, c.gmv]);
+    rows.push([], ['funnel_step', 'shops']); for (const f of d.funnel || []) rows.push([f.step, f.n]);
+    const csv = '\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    a.download = `boutikwat-insights-${per}-${new Date().toISOString().slice(0, 10)}.csv`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  };
+}
+
+/* ---------- admin: Alerts (suspicious activity) ---------- */
+async function admAlerts() {
+  const v = $('aview');
+  const { data } = await sb.rpc('admin_alerts'); ADM.alerts = data || [];
+  const sev = s => s >= 3 ? `<span class="pill" style="background:#e9482c;color:#fff">${A('High', 'Élevé')}</span>` : s === 2 ? `<span class="pill sun">${A('Medium', 'Moyen')}</span>` : `<span class="pill">${A('Low', 'Faible')}</span>`;
+  const I = x => x.info || {};
+  const what = {
+    shared_phone: x => [A('One phone number runs several shops', 'Un numéro gère plusieurs boutiques'), A(`${esc(I(x).phone)} is the WhatsApp number of ${I(x).count} shops. It can be one seller with two shops, or someone hiding behind a new shop.`, `${esc(I(x).phone)} est le numéro WhatsApp de ${I(x).count} boutiques. Ça peut être un vendeur avec deux boutiques, ou quelqu’un qui se cache derrière une nouvelle boutique.`), I(x).phone],
+    unpaid_orders: x => [A('Orders that are never paid', 'Commandes jamais payées'), A(`${esc(I(x).phone)} placed ${I(x).count} orders in 7 days at ${I(x).shops} shop(s) and never paid the deposit.`, `${esc(I(x).phone)} a passé ${I(x).count} commandes en 7 jours chez ${I(x).shops} boutique(s) sans jamais payer l’acompte.`), I(x).phone],
+    orders_one_device: x => [A('Many orders from one device', 'Beaucoup de commandes depuis un appareil'), A(`${I(x).count} orders in 24 hours from one connection, with ${I(x).phones} different numbers.`, `${I(x).count} commandes en 24 h depuis une même connexion, avec ${I(x).phones} numéros différents.`)],
+    blocked_by_many: x => [A('A number blocked by several sellers', 'Un numéro bloqué par plusieurs vendeurs'), A(`${I(x).count} sellers blocked ${esc(I(x).phone)}.`, `${I(x).count} vendeurs ont bloqué ${esc(I(x).phone)}.`), I(x).phone],
+    failed_payments: x => [A('Repeated plan payment attempts', 'Tentatives de paiement répétées'), A(`${I(x).count} unfinished plan payments in 24 hours (${I(x).failed} failed).`, `${I(x).count} paiements de formule non aboutis en 24 h (${I(x).failed} échoués).`)],
+    banned_products: x => [A('Keeps listing banned products', 'Met souvent des produits interdits'), A(`${I(x).rejected} product(s) rejected and ${I(x).waiting} waiting for checks in 30 days.`, `${I(x).rejected} produit(s) refusé(s) et ${I(x).waiting} en attente de vérification en 30 jours.`)],
+    reported: x => [I(x).hidden ? A('Shop hidden after reports', 'Boutique cachée après signalements') : A('Shop reported by buyers', 'Boutique signalée par des acheteurs'), A(`${I(x).count} different people reported it in 30 days.`, `${I(x).count} personnes différentes l’ont signalée en 30 jours.`)],
+    order_spike: x => [A('Sudden jump in orders', 'Hausse soudaine des commandes'), A(`${I(x).last_24h} orders in 24 hours, against about ${I(x).usual_per_day} a day before. Good news, or fake orders.`, `${I(x).last_24h} commandes en 24 h, contre environ ${I(x).usual_per_day} par jour avant. Bonne nouvelle, ou fausses commandes.`)],
+    refund: x => [A('Card payment refunded', 'Paiement par carte remboursé'), A(`${num(I(x).amount)} ${esc(String(I(x).currency || '').toUpperCase())} refunded${I(x).reason ? ' (' + esc(I(x).reason) + ')' : ''}.`, `${num(I(x).amount)} ${esc(String(I(x).currency || '').toUpperCase())} remboursés${I(x).reason ? ' (' + esc(I(x).reason) + ')' : ''}.`)],
+    dispute: x => [A('Card dispute opened', 'Contestation de paiement par carte'), A(`A cardholder disputed ${num(I(x).amount)} ${esc(String(I(x).currency || '').toUpperCase())} (${esc(I(x).reason || '')}). Answer it in Stripe before the deadline.`, `Un titulaire de carte conteste ${num(I(x).amount)} ${esc(String(I(x).currency || '').toUpperCase())} (${esc(I(x).reason || '')}). Réponds dans Stripe avant la date limite.`)],
+  };
+  v.innerHTML = `<h2>${A('Alerts', 'Alertes')}</h2>
+    <p class="small muted">${A('Things worth a look, worked out from orders, payments, blocks, reports and product checks. An alert is a reason to look, not proof. Each one goes away by itself when the activity stops.', 'Ce qui mérite un coup d’œil, calculé à partir des commandes, paiements, blocages, signalements et vérifications de produits. Une alerte est une raison de regarder, pas une preuve. Elle disparaît d’elle-même quand l’activité s’arrête.')}</p>
+    <div class="grid3" style="grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr))">${ADM.alerts.map(x => { const [title, detail, search] = (what[x.kind] || (() => [x.kind, '']))(x);
+      return `<div class="card order"><div class="top"><strong>${title}</strong>${sev(x.severity)}</div>
+        <div class="small">${detail}</div>
+        ${x.shops ? `<div class="small muted">${A('Shops', 'Boutiques')}: ${esc(x.shops)}</div>` : ''}
+        <div class="row" style="justify-content:space-between;align-items:center"><span class="small muted">${dt(x.at)}</span>
+          <button class="ghost" data-alq="${esc(search || x.shops || '')}" style="min-height:36px">${A('See shops', 'Voir les boutiques')}</button></div></div>`; }).join('') || `<div class="empty">${A('Nothing suspicious right now.', 'Rien de suspect pour le moment.')}</div>`}</div>
+    <p class="small muted" style="margin-top:14px">${A('Card refunds and disputes appear here once the charge.refunded and charge.dispute.created events are added to the Stripe webhook.', 'Les remboursements et contestations par carte apparaissent ici une fois les événements charge.refunded et charge.dispute.created ajoutés au webhook Stripe.')}</p>`;
+  v.onclick = e => { const b = e.target.closest('[data-alq]'); if (!b) return; ADM.q = (b.dataset.alq || '').split(',')[0].trim(); ADM.tab = 'shops'; renderAdmin(); };
 }
 const monthsSel = (id, def = 1) => `<select data-months="${id}" style="width:auto;min-height:36px">${[1, 3, 6, 12].map(m => `<option value="${m}" ${m === def ? 'selected' : ''}>${t('monthsN', { n: m })}</option>`).join('')}</select>`;
 async function admAct(fn, args, okMsg) {
@@ -1236,18 +1362,20 @@ async function admShops() {
       <div class="top"><div><strong>${esc(s.name)}</strong> ${s.verified ? `<span class="pill ok">${t('verified')}</span>` : ''}
         <div class="small muted"><a href="?s=${encodeURIComponent(s.handle)}" target="_blank" rel="noopener">${esc(s.handle)}</a> · ${esc(s.hood)}, ${esc(s.city)}</div>
         <div class="small muted">${esc(s.owner_email || '')} · <a href="${esc(waLink(s.phone, ''))}" target="_blank" rel="noopener">${esc(s.phone || '')}</a></div></div>
-        <span class="pill ${s.plan === 'premium' ? 'sun' : ''}">${planName(s.plan)}</span></div>
+        <span>${s.is_test ? `<span class="pill">${A('Test', 'Test')}</span> ` : ''}<span class="pill ${s.plan === 'premium' ? 'sun' : ''}">${planName(s.plan)}</span></span></div>
       <div class="small">${A('Products', 'Produits')} ${s.products} · ${A('orders', 'commandes')} ${s.orders} · ${A('delivered', 'livrées')} ${s.delivered} · ${A('since', 'depuis')} ${dd(s.created_at)}${s.plan !== 'free' && s.plan_until ? ' · ' + t('until', { d: dd(s.plan_until) }) : ''}</div>
       ${!s.listed ? `<div class="small muted">${A('Not listed (seller choice)', 'Non visible (choix du vendeur)')}</div>` : !s.is_public ? `<div class="small err">${A('Hidden after reports', 'Cachée après signalements')}</div>` : ''}
       ${s.open_reports ? `<div class="small">${A('Open reports', 'Signalements ouverts')}: <strong>${s.open_reports}</strong></div>` : ''}
       <div class="row"><select data-plansel="${s.id}" style="width:auto;min-height:36px"><option value="pro">Pro</option><option value="premium">Premium</option><option value="free">${t('free')}</option></select>${monthsSel(s.id)}<button class="ghost" data-setplan="${s.id}">${A('Set plan', 'Changer')}</button></div>
-      <div class="row"><button class="ghost" data-verify="${s.id}" data-v="${s.verified ? 0 : 1}">${s.verified ? A('Remove badge', 'Retirer le badge') : A('Give verified badge', 'Donner le badge vérifié')}</button></div></div>`).join('') || `<div class="empty">${A('No shops found.', 'Aucune boutique trouvée.')}</div>`}</div>`;
+      <div class="row"><button class="ghost" data-verify="${s.id}" data-v="${s.verified ? 0 : 1}">${s.verified ? A('Remove badge', 'Retirer le badge') : A('Give verified badge', 'Donner le badge vérifié')}</button>
+        <button class="ghost" data-testshop="${s.id}" data-t="${s.is_test ? 0 : 1}" title="${A('Test shops are left out of Insights', 'Les boutiques de test sont exclues des indicateurs')}">${s.is_test ? A('Count in Insights', 'Compter dans les indicateurs') : A('Mark as test shop', 'Marquer comme test')}</button></div></div>`).join('') || `<div class="empty">${A('No shops found.', 'Aucune boutique trouvée.')}</div>`}</div>`;
   $('as-f').onsubmit = e => { e.preventDefault(); ADM.q = $('as-q').value.trim(); admShops(); };
   v.onclick = async e => {
     const b = e.target.closest('button'); if (!b || b.form) return;
     if (b.dataset.setplan) { const id = b.dataset.setplan, p = v.querySelector(`[data-plansel="${id}"]`).value, m = +v.querySelector(`[data-months="${id}"]`).value;
       if (await confirmBox(p === 'free' ? A('Put this shop back on Free now?', 'Remettre cette boutique en Gratuit maintenant ?') : A(`Give ${planName(p)} for ${m} month(s)? Months are added after any time left on the same plan.`, `Donner ${planName(p)} pour ${m} mois ? Les mois s’ajoutent au temps restant sur la même formule.`))) admAct('admin_set_plan', { p_shop: id, p_plan: p, p_months: m }); }
     if (b.dataset.verify) admAct('admin_set_verified', { p_shop: b.dataset.verify, p_verified: b.dataset.v === '1' });
+    if (b.dataset.testshop) admAct('admin_set_test_shop', { p_shop: b.dataset.testshop, p_test: b.dataset.t === '1' });
   };
 }
 async function admReports() {

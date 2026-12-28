@@ -141,3 +141,31 @@ button.linkish{background:none;color:var(--coral);padding:0;min-height:0;text-de
 footer.site .socials{margin-top:12px;align-items:center;gap:14px}
 footer.site .socials a{display:inline-flex;width:36px;height:36px;align-items:center;justify-content:center;border-radius:50%;border:1.5px solid var(--line);color:var(--ink,#1d140e)}
 footer.site .socials a:hover{background:var(--coral);border-color:var(--coral);color:#fff}
+
+/* Admin insights */
+.ins-group{margin-top:18px}
+.ins-group h3{font-size:15px;margin:0 0 8px;color:var(--muted,#7a6a5e);text-transform:uppercase;letter-spacing:.04em}
+.ins-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}
+.ins-tile{background:var(--card,#fff);border:1.5px solid var(--line);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:3px}
+.ins-tile b{font:800 clamp(20px,3vw,26px)/1.1 Sora,sans-serif}
+.ins-tile span{font-size:14px}
+.ins-tile small{font-size:12px;color:var(--muted,#7a6a5e)}
+.ins-charts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(380px,100%),1fr));gap:12px;margin-top:18px}
+.ins-chart h4,.card h4{margin:0 0 4px}
+.ins-chart p{margin:0 0 6px}
+.key{display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--c);margin:0 4px 0 8px;vertical-align:-1px}
+.ins-funnel{display:grid;grid-template-columns:minmax(110px,1fr) 2fr auto auto;gap:8px;align-items:center;margin:8px 0;font-size:14px}
+.ins-funnel .bar{height:12px;background:#f3e9df;border-radius:6px;overflow:hidden}
+.ins-funnel .bar i{display:block;height:100%;background:var(--coral)}
+.ins-funnel small{color:var(--muted,#7a6a5e);min-width:38px;text-align:right}
+.ins-table{width:100%;border-collapse:collapse;font-size:14px}
+.ins-table th{text-align:left;font-weight:600;color:var(--muted,#7a6a5e);border-bottom:1.5px solid var(--line);padding:6px 4px}
+.ins-table td{border-bottom:1px solid var(--line);padding:7px 4px}
+.ins-table th:not(:first-child),.ins-table td:not(:first-child){text-align:right}
+.seg{display:inline-flex;gap:4px}
+@media print{
+  header,nav.tabs,footer,.no-print,.hero{display:none!important}
+  body{background:#fff}
+  .ins-tile,.card{break-inside:avoid;border-color:#ddd}
+  #aview::before{content:"Boutikwat · Insights";display:block;font:800 22px Sora,sans-serif;margin-bottom:8px}
+}
