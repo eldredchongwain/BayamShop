@@ -344,4 +344,5 @@ lowStock:['Running low','Bientôt épuisé'], leftN:['{n} left','plus que {n}'],
 adminHintTitle:['This is the admin account','Ceci est le compte admin'], adminHintText:['Shops are not made with the admin email. Use the admin page here, and sign in with another email to sell.','On ne crée pas de boutique avec l’email admin. Utilise la page admin, et connecte-toi avec un autre email pour vendre.'], adminHintGo:['Open the admin page','Ouvrir la page admin'],
 installApp:['Install the Boutikwat app','Installer l’app Boutikwat'], install:['Install','Installer'], installWhy:['Opens from your home screen, even on a slow network.','S’ouvre depuis ton écran d’accueil, même avec une connexion lente.'],
 installIOS:['On iPhone: tap the Share button in Safari, then “Add to Home Screen”.','Sur iPhone : touche le bouton Partager dans Safari, puis « Sur l’écran d’accueil ».'],
+installIOSAdmin:['On iPhone: open this admin page in Safari, tap Share, then “Add to Home Screen”. It appears as “BK Admin”.','Sur iPhone : ouvre cette page admin dans Safari, touche Partager, puis « Sur l’écran d’accueil ». Elle s’appelle « BK Admin ».'],
 };

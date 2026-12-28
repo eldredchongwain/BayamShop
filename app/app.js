@@ -185,7 +185,7 @@ function renderLanding() {
     const email = $('si-email').value.trim();
     if (!sent) {
       try { localStorage.setItem('bayam.goSell', '1'); } catch (x) {}
-      const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname } });
+      const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname + (new URLSearchParams(location.search).has('admin') ? '?admin' : '') } });
       $('si-go').disabled = false;
       if (error) { $('si-err').textContent = errText(error); return; }
       sent = true; $('si-code-box').hidden = false; $('si-go').textContent = t('verify'); $('si-note').textContent = t('codeSent');
@@ -1009,7 +1009,7 @@ window.addEventListener('appinstalled', () => { installEvt = null; document.quer
 document.addEventListener('click', async e => {
   if (!e.target.closest('[data-install]')) return;
   if (installEvt) { installEvt.prompt(); await installEvt.userChoice.catch(() => null); installEvt = null; document.querySelectorAll('[data-install]').forEach(b => b.hidden = true); }
-  else if (isIOS()) alertBox(t('installIOS'));
+  else if (isIOS()) alertBox(t(new URLSearchParams(location.search).has('admin') ? 'installIOSAdmin' : 'installIOS'));
 });
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 const installBtn = () => `<button type="button" class="install-chip" data-install="1" ${canInstall() ? '' : 'hidden'}>${IC('plus', 'style="width:16px;height:16px"')} ${t('installApp')}</button>`;
@@ -1299,7 +1299,8 @@ async function renderAdmin() {
   const tabs = [['insights', A('Insights', 'Indicateurs')], ['alerts', A('Alerts', 'Alertes'), serious], ['review', A('To check', 'À vérifier'), o.to_review], ['requests', A('Plan requests', 'Demandes'), o.open_requests], ['payments', A('Payments', 'Paiements')], ['shops', A('Shops', 'Boutiques')], ['reports', A('Reports', 'Signalements'), o.hidden_shops]];
   root.innerHTML = `<section class="sel-hero"><div class="wrap">
       <div class="who"><div><span class="adm-badge">${IC('verified', 'style="width:14px;height:14px"')} Admin</span><h1 style="margin-top:6px">Boutikwat</h1></div>
-        <a class="small" href="./" style="color:var(--sun);font-weight:600">${t('shopAsBuyer')} →</a></div>
+        <span class="row" style="gap:10px"><button type="button" class="sun" data-install="1" style="min-height:38px;font-size:14px" ${canInstall() ? '' : 'hidden'}>${IC('plus', 'style="width:16px;height:16px"')} ${A('Install the admin app', 'Installer l’app admin')}</button>
+        <a class="small" href="./" style="color:var(--sun);font-weight:600">${t('shopAsBuyer')} →</a></span></div>
       <div class="tiles five">
         <div><b>${o.shops}</b><span>${A('shops', 'boutiques')} (+${o.new_shops_7d} ${A('this week', 'cette semaine')})</span></div>
         <div><b>${o.pro} / ${o.premium}</b><span>Pro / Premium</span></div>
