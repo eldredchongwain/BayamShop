@@ -291,6 +291,8 @@ async function checkout(req: Request) {
 
 // ---------- webhooks ----------
 const periodEnd = (sub: any) => sub?.current_period_end ?? sub?.items?.data?.[0]?.current_period_end ?? null;
+// A subscription that stopped more than an hour before its paid period would have ended.
+export const endedEarly = (sub: any) => { const end = periodEnd(sub), at = sub?.ended_at ?? sub?.canceled_at; return !!(end && at && at < end - 3600); };
 const iso = (sec: number | null) => (sec ? new Date(sec * 1000).toISOString() : null);
 
 async function stripeWebhook(req: Request) {
@@ -310,6 +312,9 @@ async function stripeWebhook(req: Request) {
     const subId = o.subscription ?? o.parent?.subscription_details?.subscription;
     const end = o.lines?.data?.[0]?.period?.end ?? null;
     if (subId) await rpc('record_card_renewal', { p_subscription: subId, p_invoice: o.id, p_amount: o.amount_paid, p_until: iso(end) });
+  } else if (ev.type === 'customer.subscription.deleted' && endedEarly(o)) {
+    // Cancelled at once (not at the end of the paid period): the plan ends now.
+    await rpc('end_card_plan', { p_customer: null, p_subscription: o.id, p_refund: false });
   } else if (ev.type === 'customer.subscription.deleted' || (ev.type === 'customer.subscription.updated' && o.cancel_at_period_end)) {
     await db(`shops?stripe_subscription_id=eq.${o.id}`, { method: 'PATCH', body: JSON.stringify({ auto_renew: false }) });
   } else if (ev.type === 'charge.refunded' || ev.type === 'charge.dispute.created') {
@@ -323,6 +328,12 @@ async function stripeWebhook(req: Request) {
       body: JSON.stringify({ kind: dispute ? 'dispute' : 'refund', provider: 'stripe', provider_ref: o.id, shop_id: shop?.id ?? null,
         amount: dispute ? o.amount : o.amount_refunded, currency: o.currency, reason: dispute ? o.reason : (o.refunds?.data?.[0]?.reason ?? null) }),
     });
+    // A full refund of a plan payment: stop the subscription and put the shop back on Free.
+    if (!dispute && o.refunded === true && customer && shop) {
+      const [s] = await db(`shops?id=eq.${shop.id}&select=stripe_subscription_id`);
+      if (s?.stripe_subscription_id) await stripe(`subscriptions/${s.stripe_subscription_id}`, {}, 'DELETE').catch(() => null);
+      await rpc('end_card_plan', { p_customer: customer, p_subscription: s?.stripe_subscription_id ?? null, p_refund: true });
+    }
   }
   return json({ received: true });
 }

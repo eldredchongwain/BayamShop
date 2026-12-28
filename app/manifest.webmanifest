@@ -1,14 +1,23 @@
 {
+  "id": "/",
   "name": "Boutikwat",
   "short_name": "Boutikwat",
   "description": "Boutiques WhatsApp du Cameroun · Cameroon's WhatsApp shops",
-  "start_url": "/",
+  "lang": "fr",
+  "start_url": "/?source=app",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#fff8f2",
   "theme_color": "#e9482c",
+  "categories": ["shopping", "business"],
   "icons": [
-    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
     { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ],
+  "shortcuts": [
+    { "name": "Ma boutique / My shop", "short_name": "Vendre", "url": "/?sell", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "Suivre une commande / Track an order", "short_name": "Suivre", "url": "/?t=", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "Favoris / Favourites", "short_name": "Favoris", "url": "/?fav", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] }
   ]
 }

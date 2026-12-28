@@ -36,7 +36,7 @@ function setLang(l) {
   lang = l; try { localStorage.setItem('bayam.lang', l); } catch (e) {}
   document.documentElement.lang = l;
   $('l-fr').setAttribute('aria-pressed', l === 'fr'); $('l-en').setAttribute('aria-pressed', l === 'en');
-  $('sign-out').textContent = t('signOut');
+  $('sign-out').textContent = t('signOut'); $('sign-out').title = t('signOut');
   route();
 }
 document.addEventListener('click', e => { if (e.target.closest('[data-rules]')) rulesDialog(); });
@@ -138,13 +138,13 @@ async function route() {
   for (const k of ['terms', 'privacy', 'contact']) if (q.has(k)) return renderLegal(k);
   if (q.has('gift')) { try { sessionStorage.setItem('bayam.gift', '1'); } catch (e) {} return renderHome(true); }
   if (q.has('t')) return renderTrack(q.get('t'));
-  if (q.has('admin')) { if (!session) return renderLanding(); $('sign-out').hidden = false; $('sign-out').textContent = t('signOut'); return renderAdmin(); }
+  if (q.has('admin')) { if (!session) return renderLanding(); $('sign-out').hidden = false; $('sign-out').textContent = t('signOut'); $('sign-out').title = t('signOut'); return renderAdmin(); }
   if (!sell) { if (!q.toString()) { try { sessionStorage.removeItem('bayam.gift'); } catch (e) {} } return renderHome(false); }
   if (!session) return renderLanding();
-  $('sign-out').hidden = false; $('sign-out').textContent = t('signOut');
+  $('sign-out').hidden = false; $('sign-out').textContent = t('signOut'); $('sign-out').title = t('signOut');
   const { data: shop, error } = await sb.from('shops').select('*').eq('owner_id', session.user.id).maybeSingle();
   if (error) { root.innerHTML = `<p class="wrap err" style="padding:30px 18px">${esc(errText(error))}</p>`; return; }
-  if (!shop) return renderSignup();
+  if (!shop) { const { data: adm } = await sb.rpc('is_admin'); if (adm) return renderAdminHint(); return renderSignup(); }
   me = { shop, tab: me?.tab || 'today', products: [], orders: [], drops: [], stats: null, card: me?.card || { pid: null, style: 'new' } };
   return renderDashboard();
 }
@@ -155,6 +155,15 @@ sb.auth.onAuthStateChange((ev, ses) => {
   if (uid === lastUid) return; const first = lastUid === undefined; lastUid = uid;
   if (!first && !new URLSearchParams(location.search).get('s')) route();
 });
+
+/* the admin email opened Sell: point to the admin page rather than making a shop */
+function renderAdminHint() {
+  setBnav(null);
+  root.innerHTML = `<main class="wrap" style="max-width:560px;padding-top:32px"><div class="card" style="display:grid;gap:12px">
+    <h2 style="margin:0">${t('adminHintTitle')}</h2><p class="muted" style="margin:0">${t('adminHintText')}</p>
+    <a class="btn" href="?admin">${t('adminHintGo')}</a>
+    <a class="btn ghost" href="./">${t('shopAsBuyer')}</a></div></main>${footer()}`;
+}
 
 /* ---------- landing + sign in ---------- */
 function renderLanding() {
@@ -300,7 +309,8 @@ function viewToday() {
     ${low.length ? `<div class="sec-head"><h3>${t('lowStock')}</h3></div><div class="card"><div class="lb">${low.map(p => `<div class="row" style="justify-content:space-between"><span>${esc(p.name)}</span><span class="pill sun">${t('leftN', { n: p.stock })}</span></div>`).join('')}</div></div>` : ''}
     <div class="sec-head"><h3>${t('quickActions')}</h3></div>
     <div class="qa"><button type="button" data-share="1">${WA_IC}<span>${t('shareShopWa')}</span></button><button type="button" data-go="cards">${IC('star')}<span>${t('tab_cards')}</span></button>
-      <button type="button" data-go="drops">${IC('clock')}<span>${t('newDrop')}</span></button><button type="button" data-go="money">${IC('wallet')}<span>${t('tab_money')}</span></button></div>`;
+      <button type="button" data-go="drops">${IC('clock')}<span>${t('newDrop')}</span></button><button type="button" data-go="money">${IC('wallet')}<span>${t('tab_money')}</span></button></div>
+    ${canInstall() ? `<div class="promo" style="margin-top:16px"><span style="font-size:24px" aria-hidden="true">📲</span><span><b>${t('installApp')}</b><span>${t('installWhy')}</span></span><button type="button" class="sun" data-install="1" style="margin-left:auto;min-height:40px">${t('install')}</button></div>` : ''}`;
   v.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.go) { me.tab = b.dataset.go; return renderDashboard(); }
@@ -865,7 +875,7 @@ async function viewGrow() {
   const { data: pays } = await sb.from('payments').select('plan,months,amount,method,status,created_at,paid_at').eq('shop_id', me.shop.id).order('created_at', { ascending: false }).limit(6);
   $('pl-msg').insertAdjacentHTML('beforebegin', `${me.shop.auto_renew ? `<div class="card" style="margin-top:14px"><strong>${t('autoRenewOn', { p: planName(me.shop.plan) })}</strong><p class="small muted">${t('autoRenewHelp')}</p><button class="ghost" id="pl-cancel">${t('stopRenew')}</button></div>` : ''}
     ${(pays || []).length ? `<h3 style="margin-top:18px">${t('payHistory')}</h3><div class="lb">${pays.map(p => `<div class="lb-row" style="grid-template-columns:minmax(0,1fr) auto"><div><strong>${planName(p.plan)} · ${t('monthsN', { n: p.months })}</strong><div class="small muted">${new Date(p.created_at).toLocaleDateString(loc(), { day: 'numeric', month: 'short', year: 'numeric' })} · ${t('pm_' + p.method)}</div></div>
-      <div style="text-align:right"><strong>${fmt(p.amount)}</strong><div><span class="pill ${p.status === 'paid' ? 'ok' : p.status === 'failed' ? '' : 'sun'}">${t('ps_' + p.status)}</span></div></div></div>`).join('')}</div>` : ''}`);
+      <div style="text-align:right"><strong>${fmt(p.amount)}</strong><div><span class="pill ${p.status === 'paid' ? 'ok' : ['failed', 'refunded'].includes(p.status) ? '' : 'sun'}">${t('ps_' + p.status)}</span></div></div></div>`).join('')}</div>` : ''}`);
   const pc = $('pl-cancel');
   if (pc) pc.onclick = async () => {
     if (!(await confirmBox(t('stopRenewConfirm')))) return;
@@ -989,8 +999,22 @@ function renderLegal(kind) {
   setMeta(({ terms: t('termsLink'), privacy: t('privacyLink'), contact: t('contactLink') })[kind] + ' · Boutikwat', '', '?' + kind);
   root.innerHTML = `<main class="wrap legal" style="max-width:760px">${L[kind][l]}${kind !== 'contact' ? `<p class="small muted" style="margin-top:24px">${L.updated[l]}</p>` : ''}</main>${footer()}`;
 }
+/* install as an app (Android/Chrome prompt; iPhone: Share > Add to Home Screen) */
+let installEvt = null;
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
+const canInstall = () => !isStandalone() && (installEvt || isIOS());
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; document.querySelectorAll('[data-install]').forEach(b => b.hidden = false); });
+window.addEventListener('appinstalled', () => { installEvt = null; document.querySelectorAll('[data-install]').forEach(b => b.hidden = true); });
+document.addEventListener('click', async e => {
+  if (!e.target.closest('[data-install]')) return;
+  if (installEvt) { installEvt.prompt(); await installEvt.userChoice.catch(() => null); installEvt = null; document.querySelectorAll('[data-install]').forEach(b => b.hidden = true); }
+  else if (isIOS()) alertBox(t('installIOS'));
+});
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+const installBtn = () => `<button type="button" class="install-chip" data-install="1" ${canInstall() ? '' : 'hidden'}>${IC('plus', 'style="width:16px;height:16px"')} ${t('installApp')}</button>`;
 function footer() {
-  return `<footer class="site"><div class="wrap"><a href="./">Boutikwat</a><a href="./#how">${t('howLink')}</a><a href="?sell">${t('startSelling')}</a><a href="?t=">${t('trackLink')}</a><a href="?fav">${t('favourites')}${favs().length ? ' (' + favs().length + ')' : ''}</a><a href="?gift">${t('giftLink')}</a><button type="button" class="linkish" data-rules="1">${t('rules')}</button><a href="?terms">${t('termsLink')}</a><a href="?privacy">${t('privacyLink')}</a><a href="?contact">${t('contactLink')}</a></div>
+  return `<footer class="site"><div class="wrap">${installBtn()}<a href="./">Boutikwat</a><a href="./#how">${t('howLink')}</a><a href="?sell">${t('startSelling')}</a><a href="?t=">${t('trackLink')}</a><a href="?fav">${t('favourites')}${favs().length ? ' (' + favs().length + ')' : ''}</a><a href="?gift">${t('giftLink')}</a><button type="button" class="linkish" data-rules="1">${t('rules')}</button><a href="?terms">${t('termsLink')}</a><a href="?privacy">${t('privacyLink')}</a><a href="?contact">${t('contactLink')}</a></div>
     <div class="wrap socials" aria-label="${t('followUs')}"><span class="small muted">${t('followUs')}</span>${SOCIALS.map(([name, url, path]) =>
       `<a href="${url}" target="_blank" rel="me noopener" aria-label="${name}" title="${name}"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="${path}"/></svg></a>`).join('')}</div></footer>`;
 }
@@ -1273,8 +1297,10 @@ async function renderAdmin() {
   if (!ADM.alerts) { const { data: al } = await sb.rpc('admin_alerts'); ADM.alerts = al || []; }
   const serious = ADM.alerts.filter(x => x.severity >= 2).length;
   const tabs = [['insights', A('Insights', 'Indicateurs')], ['alerts', A('Alerts', 'Alertes'), serious], ['review', A('To check', 'À vérifier'), o.to_review], ['requests', A('Plan requests', 'Demandes'), o.open_requests], ['payments', A('Payments', 'Paiements')], ['shops', A('Shops', 'Boutiques')], ['reports', A('Reports', 'Signalements'), o.hidden_shops]];
-  root.innerHTML = `<section class="hero"><div class="wrap"><h1>Admin</h1>
-      <div class="stats" style="grid-template-columns:repeat(auto-fill,minmax(min(140px,100%),1fr))">
+  root.innerHTML = `<section class="sel-hero"><div class="wrap">
+      <div class="who"><div><span class="adm-badge">${IC('verified', 'style="width:14px;height:14px"')} Admin</span><h1 style="margin-top:6px">Boutikwat</h1></div>
+        <a class="small" href="./" style="color:var(--sun);font-weight:600">${t('shopAsBuyer')} →</a></div>
+      <div class="tiles five">
         <div><b>${o.shops}</b><span>${A('shops', 'boutiques')} (+${o.new_shops_7d} ${A('this week', 'cette semaine')})</span></div>
         <div><b>${o.pro} / ${o.premium}</b><span>Pro / Premium</span></div>
         <div><b>${num(o.paid_month)}</b><span>${A('FCFA paid this month', 'FCFA payés ce mois')}</span></div>
@@ -1464,7 +1490,7 @@ async function admPayments() {
     <h2>${A('Payments', 'Paiements')}</h2>
     <div class="lb">${(data || []).map(p => `<div class="lb-row" style="grid-template-columns:minmax(0,1fr) auto"><div><strong>${esc(p.shop_name)}</strong> · ${planName(p.plan)} · ${t('monthsN', { n: p.months })}
         <div class="small muted">${dt(p.created_at)} · ${t('pm_' + p.method)} · ${esc(p.provider)}${p.error ? ' · ' + esc(p.error) : ''}</div></div>
-      <div style="text-align:right"><strong>${fmt(p.amount)}</strong><div><span class="pill ${p.status === 'paid' ? 'ok' : p.status === 'failed' ? '' : 'sun'}">${t('ps_' + p.status)}</span></div></div></div>`).join('') || `<div class="empty">${A('No payments yet.', 'Aucun paiement.')}</div>`}</div>`;
+      <div style="text-align:right"><strong>${fmt(p.amount)}</strong><div><span class="pill ${p.status === 'paid' ? 'ok' : ['failed', 'refunded'].includes(p.status) ? '' : 'sun'}">${t('ps_' + p.status)}</span></div></div></div>`).join('') || `<div class="empty">${A('No payments yet.', 'Aucun paiement.')}</div>`}</div>`;
   v.querySelectorAll('[data-paysw]').forEach(c => c.onchange = async () => {
     c.disabled = true;
     const ok = await admAct('admin_set_payment_method', { p_method: c.dataset.paysw, p_enabled: c.checked });

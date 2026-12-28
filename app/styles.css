@@ -352,3 +352,19 @@ dialog h3{font-size:20px}
 header.top button.ghost{background:transparent}
 @media(max-width:760px){body.seller #sign-out{display:none}}
 @media(min-width:761px){.pgrid{grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:18px}}
+/* tab bar: light pills under the dark header (seller on laptop, admin) */
+nav.tabs{background:var(--bg);border-bottom:1px solid var(--line);box-shadow:0 2px 10px rgba(29,20,14,.04)}
+nav.tabs .wrap{padding-block:10px;gap:6px;scrollbar-width:none}
+nav.tabs .wrap::-webkit-scrollbar{display:none}
+nav.tabs button{color:var(--ink);background:var(--card);border:1.5px solid var(--line);min-height:40px;padding:0 16px;font-size:14px}
+nav.tabs button[aria-selected=true]{background:var(--ink);color:var(--card);border-color:var(--ink)}
+nav.tabs .pill.sun{margin-left:4px;padding:0 7px;min-height:0}
+.sel-hero .tiles.five{grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr))}
+.adm-badge{display:inline-flex;align-items:center;gap:6px;background:var(--sun);color:#1d140e;font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px}
+@media print{.sel-hero{display:none!important}}
+.install-chip{flex-basis:100%;justify-self:start;display:inline-flex;align-items:center;gap:6px;min-height:38px;font-size:14px;background:var(--ink);color:var(--card);margin-bottom:6px;width:max-content}
+.install-chip[hidden]{display:none}
+@media(max-width:480px){
+  header.top #sign-out{font-size:0;width:40px;min-height:40px;padding:0;border-radius:50%;background:transparent center/20px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10'/%3E%3C/svg%3E")}
+  header.top .hdr-btn{padding:0 12px;font-size:14px}
+}
