@@ -25,6 +25,8 @@ let reqOrigin = '';
 const SITE = () => (SITES.includes(reqOrigin) ? reqOrigin : '') || env('SITE_URL') || SITES[0];
 const PRICES: Record<string, number> = { pro: 2500, premium: 5000 };
 const MONTHS = [1, 3, 6, 12];
+// Boost prices for showing in the app; the database (ad_price) is what is charged.
+const BOOST_PRICES = { product: { 7: 1000, 30: 3500 }, shop: { 7: 2500, 30: 8000 } };
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -181,7 +183,7 @@ async function checkout(req: Request) {
   const user = await currentUser(req);
   if (!user?.id) return json({ error: 'not_signed_in' }, 401);
   const body = await req.clone().json().catch(() => ({}));
-  if (body.action === 'config') return json({ ...providers(), off: await switchedOff(), modes: modes() }); // no shop needed (admins too)
+  if (body.action === 'config') return json({ ...providers(), off: await switchedOff(), modes: modes(), boost_prices: BOOST_PRICES }); // no shop needed (admins too)
   const [shop] = await db(`shops?owner_id=eq.${user.id}&select=id,name,handle,phone,plan,plan_until,stripe_customer_id,stripe_subscription_id,auto_renew`);
   if (!shop) return json({ error: 'no_shop' }, 400);
   const b = await req.json().catch(() => ({}));
@@ -204,6 +206,8 @@ async function checkout(req: Request) {
     await db(`shops?id=eq.${shop.id}`, { method: 'PATCH', body: JSON.stringify({ auto_renew: false }) });
     return json({ ok: true });
   }
+
+  if (action === 'boost') return await startBoost(user, shop, b);
 
   // start
   const plan = String(b.plan), method = String(b.method), months = Number(b.months) || 1;
@@ -289,6 +293,66 @@ async function checkout(req: Request) {
   }
 }
 
+// ---------- boosts: a seller pays once to show a product or the shop as Sponsorisé for 7 or 30 days ----------
+async function startBoost(user: any, shop: any, b: any) {
+  const kind = String(b.kind), days = Number(b.days), method = String(b.method);
+  if (!['product', 'shop'].includes(kind) || ![7, 30].includes(days)) return json({ error: 'bad_boost' }, 400);
+  if (!['card', 'mtn', 'orange'].includes(method)) return json({ error: 'bad_method' }, 400);
+  if ((await switchedOff()).includes(method)) return json({ error: 'method_off' }, 400);
+  const P = providers(), provider = method === 'card' ? P.card : P.mobile;
+  if (!provider) return json({ error: 'not_configured' }, 501);
+  let phone: string | null = null;
+  if (method !== 'card') { phone = cmPhone(b.phone || shop.phone); if (!phone) return json({ error: 'bad_phone' }, 400); }
+  const recent = await db(`payments?shop_id=eq.${shop.id}&status=eq.pending&created_at=gt.${new Date(Date.now() - 3600e3).toISOString()}&select=id`);
+  if (recent.length >= 5) return json({ error: 'too_many_attempts' }, 429);
+  let started;
+  try { [started] = await rpc('start_boost', { p_shop: shop.id, p_kind: kind, p_product: kind === 'product' ? (b.product_id || null) : null, p_days: days }); }
+  catch (e) { const m = String((e as Error).message); return json({ error: /product_not_found/.test(m) ? 'product_not_found' : /shop_not_public/.test(m) ? 'shop_not_public' : 'bad_boost' }, 400); }
+  const amount = started.price, adId = started.ad_id;
+  const [pay] = await db('payments', { method: 'POST', body: JSON.stringify({ shop_id: shop.id, purpose: 'promo', ad_id: adId, amount, method, provider, phone }) });
+  const label = `Boutikwat · ${kind === 'shop' ? 'Boutique à la une' : 'Produit sponsorisé'} · ${days} jours`;
+  const back = `${SITE()}/?sell&paid=${pay.id}&boost=1`;
+  try {
+    if (provider === 'stripe') {
+      const params: Record<string, string> = {
+        mode: 'payment', client_reference_id: pay.id,
+        'line_items[0][quantity]': '1',
+        'line_items[0][price_data][currency]': 'xaf',
+        'line_items[0][price_data][unit_amount]': String(amount),
+        'line_items[0][price_data][product_data][name]': label,
+        'metadata[payment_id]': pay.id, 'metadata[purpose]': 'promo', 'metadata[shop_id]': shop.id,
+        'payment_intent_data[metadata][payment_id]': pay.id, 'payment_intent_data[metadata][purpose]': 'promo',
+        success_url: back, cancel_url: `${SITE()}/?sell&paycancel=1`,
+      };
+      if (shop.stripe_customer_id) params.customer = shop.stripe_customer_id;
+      else if (user.email) params.customer_email = user.email;
+      const s = await stripe('checkout/sessions', params);
+      await db(`payments?id=eq.${pay.id}`, { method: 'PATCH', body: JSON.stringify({ provider_ref: s.id }) });
+      return json({ payment_id: pay.id, url: s.url });
+    }
+    if (provider === 'flutterwave') {
+      const r = await flw('payments', {
+        tx_ref: pay.id, amount, currency: 'XAF', payment_options: method === 'card' ? 'card' : 'mobilemoneyfranco', redirect_url: back,
+        customer: { email: user.email || `${shop.handle}@bayamshop.pages.dev`, name: shop.name, phonenumber: phone || undefined },
+        customizations: { title: 'Boutikwat', description: `${label} · ${shop.name}`.slice(0, 120) },
+        meta: { payment_id: pay.id, shop_id: shop.id, purpose: 'promo' },
+      });
+      if (!r?.data?.link) throw new Error('flutterwave: no link');
+      return json({ payment_id: pay.id, url: r.data.link });
+    }
+    const init = await notch('payments', { amount, currency: 'XAF', reference: pay.id, description: `${label} · ${shop.name}`.slice(0, 120),
+      customer: { name: shop.name, email: user.email || undefined, phone }, callback: back });
+    const ref = init?.transaction?.reference;
+    if (!ref) throw new Error('notchpay: no reference');
+    await db(`payments?id=eq.${pay.id}`, { method: 'PATCH', body: JSON.stringify({ provider_ref: ref }) });
+    await notch(`payments/${encodeURIComponent(ref)}`, { channel: method === 'mtn' ? 'cm.mtn' : 'cm.orange', data: { phone } });
+    return json({ payment_id: pay.id, status: 'pending' });
+  } catch (e) {
+    await rpc('fail_payment', { p_payment: pay.id, p_error: String((e as Error).message) });
+    return json({ error: 'provider_error' }, 502);
+  }
+}
+
 // ---------- webhooks ----------
 const periodEnd = (sub: any) => sub?.current_period_end ?? sub?.items?.data?.[0]?.current_period_end ?? null;
 // A subscription that stopped more than an hour before its paid period would have ended.
@@ -299,7 +363,14 @@ async function stripeWebhook(req: Request) {
   const body = await req.text();
   if (!(await verifyStripe(body, req.headers.get('stripe-signature'), env('STRIPE_WEBHOOK_SECRET')))) return json({ error: 'bad_signature' }, 400);
   const ev = JSON.parse(body), o = ev.data?.object || {};
-  if (ev.type === 'checkout.session.completed' && o.mode === 'subscription') {
+  if (ev.type === 'checkout.session.completed' && o.mode === 'payment' && o.metadata?.purpose === 'promo') {
+    const pid = o.metadata?.payment_id || o.client_reference_id;
+    if (pid && o.payment_status === 'paid') {
+      // Keep the payment's id at Stripe so a later refund finds this boost.
+      if (o.payment_intent) await db(`payments?id=eq.${pid}&purpose=eq.promo`, { method: 'PATCH', body: JSON.stringify({ provider_ref: o.payment_intent }) });
+      await rpc('apply_payment', { p_payment: pid });
+    }
+  } else if (ev.type === 'checkout.session.completed' && o.mode === 'subscription') {
     const pid = o.metadata?.payment_id || o.client_reference_id;
     if (pid && o.payment_status === 'paid') {
       const sub = o.subscription ? await stripe(`subscriptions/${o.subscription}`, {}, 'GET') : null;
@@ -328,8 +399,10 @@ async function stripeWebhook(req: Request) {
       body: JSON.stringify({ kind: dispute ? 'dispute' : 'refund', provider: 'stripe', provider_ref: o.id, shop_id: shop?.id ?? null,
         amount: dispute ? o.amount : o.amount_refunded, currency: o.currency, reason: dispute ? o.reason : (o.refunds?.data?.[0]?.reason ?? null) }),
     });
+    // A refunded boost ends the boost only (the seller's plan is not touched).
+    const boostEnded = !dispute && o.refunded === true && o.payment_intent ? await rpc('end_boost_payment', { p_ref: o.payment_intent }) : null;
     // A full refund of a plan payment: stop the subscription and put the shop back on Free.
-    if (!dispute && o.refunded === true && customer && shop) {
+    if (!dispute && !boostEnded && o.refunded === true && customer && shop) {
       const [s] = await db(`shops?id=eq.${shop.id}&select=stripe_subscription_id`);
       if (s?.stripe_subscription_id) await stripe(`subscriptions/${s.stripe_subscription_id}`, {}, 'DELETE').catch(() => null);
       await rpc('end_card_plan', { p_customer: customer, p_subscription: s?.stripe_subscription_id ?? null, p_refund: true });

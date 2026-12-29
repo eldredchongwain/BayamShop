@@ -85,6 +85,7 @@ const ICONS = {
   menu: 'M4 7h16M4 12h16M4 17h16',
   clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 4v5l3 2',
   money: 'M3 6h18v12H3zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+  megaphone: 'M3 10v4h3l7 4V6L6 10zM16 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11',
   sun: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5',
 };
 const IC = (n, extra = '') => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" ${extra}><path d="${ICONS[n]}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -95,7 +96,7 @@ function setBnav(kind, active, badge) {
   document.body.classList.toggle('has-bnav', !!kind); document.body.classList.toggle('seller', kind === 'seller');
   if (!kind) return;
   const items = kind === 'buyer'
-    ? [['home', './', 'home', t('navHome')], ['search', './#h-search', 'search', t('navSearch')], ['fav', '?fav', 'heart', t('favourites')], ['orders', '?t=', 'bag', t('navOrders')]]
+    ? [['home', './', 'home', t('navHome')], ['search', './#h-search', 'search', t('navSearch')], ['annonces', '?ads', 'megaphone', t('navAnnonces')], ['fav', '?fav', 'heart', t('favourites')], ['orders', '?t=', 'bag', t('navOrders')]]
     : [['today', 'today', 'sun', t('tab_today')], ['orders', 'orders', 'bag', t('tab_orders')], ['products', 'products', 'box', t('tab_products')], ['money', 'money', 'wallet', t('navMoney')], ['more', 'more', 'menu', t('navMore')]];
   const n = document.createElement('nav'); n.className = 'bnav'; n.setAttribute('aria-label', t('navMain'));
   n.innerHTML = items.map(([k, href, ic, label]) => {
@@ -135,6 +136,7 @@ async function route() {
   if (q.get('s')) return renderShop(q.get('s'));
   if (q.get('p')) return renderProduct(q.get('p'));
   if (q.has('fav')) return renderFavs();
+  if (q.has('ads')) return renderAnnonces();
   for (const k of ['terms', 'privacy', 'contact']) if (q.has(k)) return renderLegal(k);
   if (q.has('gift')) { try { sessionStorage.setItem('bayam.gift', '1'); } catch (e) {} return renderHome(true); }
   if (q.has('t')) return renderTrack(q.get('t'));
@@ -237,8 +239,8 @@ function renderSignup() {
 }
 
 /* ---------- seller dashboard ---------- */
-const TABS = ['today','products','grow','orders','cards','money','drops','leader','settings'];
-const MORE_TABS = ['grow','cards','drops','leader','settings'];
+const TABS = ['today','products','ads','grow','orders','cards','money','drops','leader','settings'];
+const MORE_TABS = ['ads','grow','cards','drops','leader','settings'];
 async function load(what) {
   const id = me.shop.id;
   if (what.includes('products')) {
@@ -272,7 +274,7 @@ async function renderDashboard() {
   $('plan-pill').onclick = () => goPlans();
   sb.rpc('is_admin').then(({ data }) => { if (data && !$('admin-link')) $('copy-shop').closest('.link-box').insertAdjacentHTML('afterend', `<p style="margin:10px 0 0"><a id="admin-link" href="?admin" style="color:var(--sun);font-weight:700">Admin →</a></p>`); });
   { const qp = new URLSearchParams(location.search), pid = qp.get('paid');
-    if (pid && !me.paidChecked) { me.paidChecked = true; history.replaceState(null, '', '?sell'); me.tab = 'grow'; setTimeout(() => waitForPayment(pid), 50); }
+    if (pid && !me.paidChecked) { const boost = qp.has('boost'); me.paidChecked = true; history.replaceState(null, '', '?sell'); me.tab = boost ? 'ads' : 'grow'; setTimeout(() => waitForPayment(pid, null, null, boost), 50); }
     if (qp.has('paycancel')) { history.replaceState(null, '', '?sell'); } }
   $('copy-shop').onclick = e => copy(shopLink(s.handle), e.target);
   root.querySelector('nav.tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { me.tab = b.dataset.tab; renderDashboard(); } };
@@ -282,7 +284,7 @@ async function renderDashboard() {
     me.tab = b.dataset.stab; renderDashboard(); };
   root.insertAdjacentHTML('beforeend', me.tab === 'products' || me.tab === 'today' ? `<button type="button" class="fab" id="fab-add">${IC('plus')} ${t('fabProduct')}</button>` : '');
   { const fb = $('fab-add'); if (fb) fb.onclick = () => { me.tab = 'products'; me.openAdd = true; renderDashboard(); }; }
-  await ({ today: viewToday, products: viewProducts, cards: viewCards, orders: viewOrders, money: viewMoney, drops: viewDrops, leader: viewLeader, grow: viewGrow, settings: viewSettings })[me.tab]();
+  await ({ today: viewToday, ads: viewAds, products: viewProducts, cards: viewCards, orders: viewOrders, money: viewMoney, drops: viewDrops, leader: viewLeader, grow: viewGrow, settings: viewSettings })[me.tab]();
   if (me.openAdd && $('p-name')) { me.openAdd = false; $('add').scrollIntoView({ block: 'start' }); $('p-name').focus(); }
 }
 
@@ -309,7 +311,7 @@ function viewToday() {
     ${low.length ? `<div class="sec-head"><h3>${t('lowStock')}</h3></div><div class="card"><div class="lb">${low.map(p => `<div class="row" style="justify-content:space-between"><span>${esc(p.name)}</span><span class="pill sun">${t('leftN', { n: p.stock })}</span></div>`).join('')}</div></div>` : ''}
     <div class="sec-head"><h3>${t('quickActions')}</h3></div>
     <div class="qa"><button type="button" data-share="1">${WA_IC}<span>${t('shareShopWa')}</span></button><button type="button" data-go="cards">${IC('star')}<span>${t('tab_cards')}</span></button>
-      <button type="button" data-go="drops">${IC('clock')}<span>${t('newDrop')}</span></button><button type="button" data-go="money">${IC('wallet')}<span>${t('tab_money')}</span></button></div>
+      <button type="button" data-go="drops">${IC('clock')}<span>${t('newDrop')}</span></button><button type="button" data-go="ads">${IC('megaphone')}<span>${t('qaPromote')}</span></button></div>
     ${canInstall() ? `<div class="promo" style="margin-top:16px"><span style="font-size:24px" aria-hidden="true">📲</span><span><b>${t('installApp')}</b><span>${t('installWhy')}</span></span><button type="button" class="sun" data-install="1" style="margin-left:auto;min-height:40px">${t('install')}</button></div>` : ''}`;
   v.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -322,7 +324,7 @@ function viewToday() {
 }
 function moreMenu() {
   const f = $('dlg-form');
-  f.innerHTML = `<div class="sheet-grab" aria-hidden="true"></div><h3>${t('navMore')}</h3><div class="more-list">${MORE_TABS.map(k => `<button type="button" data-mt="${k}">${IC({ grow: 'star', cards: 'share', drops: 'clock', leader: 'verified', settings: 'menu' }[k])}${t('tab_' + k)}</button>`).join('')}
+  f.innerHTML = `<div class="sheet-grab" aria-hidden="true"></div><h3>${t('navMore')}</h3><div class="more-list">${MORE_TABS.map(k => `<button type="button" data-mt="${k}">${IC({ ads: 'megaphone', grow: 'star', cards: 'share', drops: 'clock', leader: 'verified', settings: 'menu' }[k])}${t('tab_' + k)}</button>`).join('')}
     <button type="button" data-mt="shop">${IC('home')}${t('seeMyShop')}</button><button type="button" data-mt="out">${IC('back')}${t('signOut')}</button></div><div class="dlg-actions"><button type="button" class="ghost" id="mm-x">${t('close')}</button></div>`;
   f.onsubmit = e => e.preventDefault();
   $('mm-x').onclick = () => $('dlg').close();
@@ -357,7 +359,7 @@ function viewProducts() {
         ${(me.waiting[p.id] || []).length ? `<button type="button" class="sun" data-wait="${p.id}" style="font-size:14px">${t('waitingN', { n: me.waiting[p.id].length })}</button>` : ''}
         <label for="pcat-${p.id}" style="margin:0">${t('productCategory')}</label><select id="pcat-${p.id}" data-cat="${p.id}">${PROD_CATS.map(c => `<option value="${c}" ${p.category === c ? 'selected' : ''}>${t('pc_' + c)}</option>`).join('')}</select>
         <label for="cst-${p.id}" style="margin:0">${t('costPrice')}</label><input id="cst-${p.id}" type="number" min="0" step="50" value="${p.cost_price ?? ''}" placeholder="${t('optional')}" data-cost="${p.id}">
-        <div class="acts"><button class="sun" data-card="${p.id}">${t('makeCard')}</button><button class="ghost" data-remove="${p.id}">${t('remove')}</button></div></div>`).join('') || `<div class="empty">${t('noProducts')}</div>`}</div></div>
+        <div class="acts"><button class="sun" data-card="${p.id}">${t('makeCard')}</button>${p.review_status === 'ok' && p.active !== false ? `<button class="ghost" data-boost="${p.id}">${t('promoteBtn')}</button>` : ''}<button class="ghost" data-remove="${p.id}">${t('remove')}</button></div></div>`).join('') || `<div class="empty">${t('noProducts')}</div>`}</div></div>
     <form class="card" id="add">
       <h3>${t('addProduct')}</h3>
       <label for="p-name">${t('name')}</label><input id="p-name" required minlength="2" maxlength="80" placeholder="${t('phName')}">
@@ -402,6 +404,7 @@ function viewProducts() {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.goplans) return goPlans();
     if (b.dataset.card) { me.card.pid = b.dataset.card; me.tab = 'cards'; renderDashboard(); }
+    if (b.dataset.boost) { me.boostPick = b.dataset.boost; me.tab = 'ads'; renderDashboard(); }
     if (b.dataset.var) variantDialog(me.products.find(p => p.id === b.dataset.var));
     if (b.dataset.wait) waitingDialog(me.products.find(p => p.id === b.dataset.wait));
     if (b.dataset.remove) { b.disabled = true; await sb.from('products').update({ active: false }).eq('id', b.dataset.remove); renderDashboard(); }
@@ -874,7 +877,7 @@ async function viewGrow() {
   // card subscription + history
   const { data: pays } = await sb.from('payments').select('plan,months,amount,method,status,created_at,paid_at').eq('shop_id', me.shop.id).order('created_at', { ascending: false }).limit(6);
   $('pl-msg').insertAdjacentHTML('beforebegin', `${me.shop.auto_renew ? `<div class="card" style="margin-top:14px"><strong>${t('autoRenewOn', { p: planName(me.shop.plan) })}</strong><p class="small muted">${t('autoRenewHelp')}</p><button class="ghost" id="pl-cancel">${t('stopRenew')}</button></div>` : ''}
-    ${(pays || []).length ? `<h3 style="margin-top:18px">${t('payHistory')}</h3><div class="lb">${pays.map(p => `<div class="lb-row" style="grid-template-columns:minmax(0,1fr) auto"><div><strong>${planName(p.plan)} · ${t('monthsN', { n: p.months })}</strong><div class="small muted">${new Date(p.created_at).toLocaleDateString(loc(), { day: 'numeric', month: 'short', year: 'numeric' })} · ${t('pm_' + p.method)}</div></div>
+    ${(pays || []).length ? `<h3 style="margin-top:18px">${t('payHistory')}</h3><div class="lb">${pays.map(p => `<div class="lb-row" style="grid-template-columns:minmax(0,1fr) auto"><div><strong>${p.plan ? planName(p.plan) + ' · ' + t('monthsN', { n: p.months }) : t('tab_ads')}</strong><div class="small muted">${new Date(p.created_at).toLocaleDateString(loc(), { day: 'numeric', month: 'short', year: 'numeric' })} · ${t('pm_' + p.method)}</div></div>
       <div style="text-align:right"><strong>${fmt(p.amount)}</strong><div><span class="pill ${p.status === 'paid' ? 'ok' : ['failed', 'refunded'].includes(p.status) ? '' : 'sun'}">${t('ps_' + p.status)}</span></div></div></div>`).join('')}</div>` : ''}`);
   const pc = $('pl-cancel');
   if (pc) pc.onclick = async () => {
@@ -943,16 +946,16 @@ async function payDialog(plan) {
   };
   $('dlg').showModal();
 }
-async function waitForPayment(id, method, plan) {
+async function waitForPayment(id, method, plan, boost) {
   const box = () => $('pay-status');
-  if (!box()) { me.tab = 'grow'; await renderDashboard(); }
+  if (!box()) { me.tab = boost ? 'ads' : 'grow'; await renderDashboard(); }
   const show = (html, cls = '') => { const b = box(); if (b) b.innerHTML = `<div class="card ${cls}" style="margin:10px 0;border:2px solid var(--sun)">${html}</div>`; };
   show(`<strong>${method === 'card' || !method ? t('payConfirming') : t('payApprove', { m: method === 'mtn' ? 'MTN MoMo' : 'Orange Money' })}</strong><p class="small muted">${t('payWaitHelp')}</p>`);
   const started = Date.now();
   while (Date.now() - started < 4 * 60e3) {
     await new Promise(r => setTimeout(r, 4000));
     const r = await payCall({ action: 'check', payment_id: id });
-    if (r.status === 'paid') { await refreshShop(); await renderDashboard(); show(`<strong>${t('payDone', { p: planName(r.plan || plan || effPlan(me.shop)) })}</strong>`); return; }
+    if (r.status === 'paid') { await refreshShop(); await renderDashboard(); show(`<strong>${boost ? t('boostDone') : t('payDone', { p: planName(r.plan || plan || effPlan(me.shop)) })}</strong>`); return; }
     if (r.status === 'failed') { show(`<strong>${t('payFailed')}</strong><p class="small muted">${t('payFailedHelp')}</p>`); return; }
   }
   show(`<strong>${t('payStillPending')}</strong><p class="small muted">${t('payStillHelp')}</p>`);
@@ -1034,12 +1037,14 @@ function prodCard(p) {
 }
 const shopChip = r => `<a class="shop-chip" href="?s=${encodeURIComponent(r.handle)}"><span class="avatar">${esc((r.shop_name || '?')[0])}</span><span><strong>${esc(r.shop_name)}</strong>${r.verified ? ' <span class="pill ok">✓</span>' : ''}<br><span class="small muted">${esc(r.hood)}, ${esc(r.city)}</span></span></a>`;
 async function loadProducts(append) {
+  const adsP = append ? Promise.resolve(H.spon || []) : homeAds(H).catch(() => []);
   let { data, error } = await sb.rpc('browse_products', { p_q: H.q || null, p_city: H.city || null, p_hood: H.hood || null, p_category: H.cat || null,
     p_min: H.min === '' ? null : +H.min, p_max: H.max === '' ? null : +H.max, p_sort: H.sort, p_limit: 24, p_offset: append ? H.items.length : 0 });
   if (error) { $('h-grid').innerHTML = `<p class="err">${esc(errText(error))}</p>`; return; }
   data = data || [];
   H.items = append ? H.items.concat(data) : data; H.more = data.length === 24;
-  $('h-grid').innerHTML = H.items.map(prodCard).join('') || `<div class="empty" style="grid-column:1/-1">${t('noResults')}<br><a href="?sell">${t('beFirst')}</a></div>`;
+  H.spon = await adsP; if (!append) adSeen(H.spon);
+  $('h-grid').innerHTML = mixSponsored(H.items, H.spon, !!(H.q || H.cat)) || `<div class="empty" style="grid-column:1/-1">${t('noResults')}<br><a href="?sell">${t('beFirst')}</a></div>`;
   $('h-more').hidden = !H.more;
 }
 function howItWorks() {
@@ -1065,6 +1070,7 @@ async function renderHome(gift) {
     <main class="wrap">
       <div class="chips" role="group" aria-label="${t('productCategory')}">${['', ...PROD_CATS].map(c => `<button class="${H.cat === c ? 'sun' : 'ghost'}" data-cat="${c}" aria-pressed="${H.cat === c}">${c ? t('pc_' + c) : t('catAll')}</button>`).join('')}</div>
       ${gift ? '' : `<a class="promo" href="?gift"><span style="font-size:26px" aria-hidden="true">🎁</span><span><b>${t('promoGiftTitle')}</b><span>${t('promoGiftText')}</span></span><span class="go" aria-hidden="true">→</span></a>`}
+      <section id="h-ads"></section>
       <section id="h-feat"></section>
       <section id="h-drops"></section>
       <div class="sec-head"><h3>${H.city ? t('nearYouIn', { city: esc(H.city) }) : t('latestFinds')}</h3>
@@ -1174,7 +1180,7 @@ async function renderProduct(id) {
           <button id="pd-buy">${t('order')}</button></div>
         <div class="subtle-row"><a target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(shareText)}">${t('shareWa')}</a><button type="button" class="linkish" id="pd-copy">${t('copyLink')}</button><button type="button" class="linkish" id="pd-report">${t('reportShop')}</button></div>
       </div></div>
-    ${(more || []).length ? `<div class="sec-head" style="margin-top:30px"><h3>${t('moreFromShop')}</h3></div><div class="pgrid">${more.map(m => prodCard({ ...m, shop_name: s.name, verified: s.verified, hood: s.hood })).join('')}</div>` : ''}
+        ${(more || []).length ? `<div class="sec-head" style="margin-top:30px"><h3>${t('moreFromShop')}</h3></div><div class="pgrid">${more.map(m => prodCard({ ...m, shop_name: s.name, verified: s.verified, hood: s.hood })).join('')}</div>` : ''}
   </main>${footer()}`;
   const match = () => V.find(v => (v.size || null) === (sizes.length ? sel.size : null) && (v.color || null) === (colors.length ? sel.color : null));
   const stockOf = (size, color) => V.filter(v => (size == null || v.size === size) && (color == null || v.color === color)).reduce((a, v) => a + v.stock, 0);
@@ -1195,6 +1201,7 @@ async function renderProduct(id) {
   $('pd-copy').onclick = e => copy(link, e.target);
   $('pd-report').onclick = () => reportDialog(s);
   $('pd-fav').onclick = e => { const on = toggleFav(p.id); e.currentTarget.setAttribute('aria-pressed', on); e.currentTarget.setAttribute('aria-label', on ? t('unfav') : t('favourite')); };
+  root.querySelector('main').insertAdjacentHTML('beforeend', '<section id="pd-spon"></section>'); productAds(p, s).catch(() => {});
   $('pd-share').onclick = async e => { if (navigator.share) { try { await navigator.share({ title: p.name, text: p.name + ', ' + fmt(p.price), url: link }); } catch (x) {} } else copy(link, $('pd-copy')); };
 }
 
@@ -1296,7 +1303,8 @@ async function renderAdmin() {
   if (error) { root.innerHTML = `<main class="wrap"><p class="err">${esc(errText(error))}</p></main>`; return; }
   if (!ADM.alerts) { const { data: al } = await sb.rpc('admin_alerts'); ADM.alerts = al || []; }
   const serious = ADM.alerts.filter(x => x.severity >= 2).length;
-  const tabs = [['insights', A('Insights', 'Indicateurs')], ['alerts', A('Alerts', 'Alertes'), serious], ['review', A('To check', 'À vérifier'), o.to_review], ['requests', A('Plan requests', 'Demandes'), o.open_requests], ['payments', A('Payments', 'Paiements')], ['shops', A('Shops', 'Boutiques')], ['reports', A('Reports', 'Signalements'), o.hidden_shops]];
+  const { data: anPend } = await sb.rpc('admin_classifieds', { p_status: 'pending' });
+  const tabs = [['insights', A('Insights', 'Indicateurs')], ['alerts', A('Alerts', 'Alertes'), serious], ['review', A('To check', 'À vérifier'), o.to_review], ['adverts', A('Adverts', 'Publicités'), (anPend || []).length], ['requests', A('Plan requests', 'Demandes'), o.open_requests], ['payments', A('Payments', 'Paiements')], ['shops', A('Shops', 'Boutiques')], ['reports', A('Reports', 'Signalements'), o.hidden_shops]];
   root.innerHTML = `<section class="sel-hero"><div class="wrap">
       <div class="who"><div><span class="adm-badge">${IC('verified', 'style="width:14px;height:14px"')} Admin</span><h1 style="margin-top:6px">Boutikwat</h1></div>
         <span class="row" style="gap:10px"><button type="button" class="sun" data-install="1" style="min-height:38px;font-size:14px" ${canInstall() ? '' : 'hidden'}>${IC('plus', 'style="width:16px;height:16px"')} ${A('Install the admin app', 'Installer l’app admin')}</button>
@@ -1311,7 +1319,7 @@ async function renderAdmin() {
     <nav class="tabs"><div class="wrap" role="tablist">${tabs.map(([k, n, c]) => `<button role="tab" data-atab="${k}" aria-selected="${ADM.tab === k}">${n}${c ? ` <span class="pill sun">${c}</span>` : ''}</button>`).join('')}</div></nav>
     <main class="wrap" id="aview"><p class="muted">…</p></main>`;
   root.querySelector('nav.tabs').onclick = e => { const b = e.target.closest('[data-atab]'); if (b) { ADM.tab = b.dataset.atab; ADM.alerts = null; renderAdmin(); } };
-  await ({ insights: admInsights, alerts: admAlerts, review: admReview, requests: admRequests, payments: admPayments, shops: admShops, reports: admReports })[ADM.tab]();
+  await ({ insights: admInsights, alerts: admAlerts, adverts: admAdverts, review: admReview, requests: admRequests, payments: admPayments, shops: admShops, reports: admReports })[ADM.tab]();
 }
 /* ---------- admin: Insights (for tracking, funders and investors) ---------- */
 const pct = (a, b) => (b ? Math.round(100 * a / b) + ' %' : '–');
@@ -1489,7 +1497,7 @@ async function admPayments() {
         <div class="small muted">${who(m.method)}${m.updated_by ? ' · ' + A('changed', 'modifié') + ' ' + dt(m.updated_at) : ''}</div></div>
       <label class="switch" style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" data-paysw="${m.method}" ${m.enabled ? 'checked' : ''} style="width:auto;min-height:0"> ${m.enabled ? A('On', 'Activé') : A('Off', 'Désactivé')}</label></div>`).join('')}</div>
     <h2>${A('Payments', 'Paiements')}</h2>
-    <div class="lb">${(data || []).map(p => `<div class="lb-row" style="grid-template-columns:minmax(0,1fr) auto"><div><strong>${esc(p.shop_name)}</strong> · ${planName(p.plan)} · ${t('monthsN', { n: p.months })}
+    <div class="lb">${(data || []).map(p => `<div class="lb-row" style="grid-template-columns:minmax(0,1fr) auto"><div><strong>${esc(p.shop_name)}</strong> · ${p.plan ? planName(p.plan) + ' · ' + t('monthsN', { n: p.months }) : A('Boost', 'Mise en avant')}
         <div class="small muted">${dt(p.created_at)} · ${t('pm_' + p.method)} · ${esc(p.provider)}${p.error ? ' · ' + esc(p.error) : ''}</div></div>
       <div style="text-align:right"><strong>${fmt(p.amount)}</strong><div><span class="pill ${p.status === 'paid' ? 'ok' : ['failed', 'refunded'].includes(p.status) ? '' : 'sun'}">${t('ps_' + p.status)}</span></div></div></div>`).join('') || `<div class="empty">${A('No payments yet.', 'Aucun paiement.')}</div>`}</div>`;
   v.querySelectorAll('[data-paysw]').forEach(c => c.onchange = async () => {
@@ -1683,6 +1691,434 @@ function renderTrack(code) {
     };
   };
   if (code && phone) $('tr').requestSubmit();
+}
+
+/* Boutikwat adverts and annonces.
+   - Sponsored products and shops (sellers pay for 7 or 30 days), brand banners and Boutikwat promos (set by the admin)
+   - Annonces: classified ads anyone signed in can post; checked by the admin before they go live
+   Part of the app.js block, so it shares its helpers. */
+
+const AD_CATS = ['item', 'job', 'service', 'housing', 'event', 'other'];
+const AD_CAT_EMOJI = { item: '📦', job: '💼', service: '🛠️', housing: '🏠', event: '🎉', other: '✨' };
+const adImg = p => (p ? sb.storage.from('ad-images').getPublicUrl(p).data.publicUrl : '');
+const clsImg = p => (p ? sb.storage.from('classified-photos').getPublicUrl(p).data.publicUrl : '');
+
+/* ---------- fetching and counting ---------- */
+async function getAds(placement, o = {}) {
+  const { data } = await sb.rpc('public_ads', { p_placement: placement, p_city: o.city || null, p_category: o.cat || null,
+    p_q: o.q || null, p_exclude: o.exclude || null, p_limit: o.limit || 6 });
+  return data || [];
+}
+// One view per advert per visitor per day is counted on the server; taps the same way.
+function adSeen(list) { const ids = (list || []).map(a => a.id); if (ids.length) sb.rpc('ad_seen', { p_ids: ids }).then(() => {}, () => {}); }
+document.addEventListener('click', e => {
+  const a = e.target.closest('[data-ad]'); if (!a || e.target.closest('[data-fav]')) return;
+  const c = window.BAYAM_CONFIG;   // keepalive: the count still goes through when the tap opens another page
+  try { fetch(c.supabaseUrl + '/rest/v1/rpc/ad_seen', { method: 'POST', keepalive: true,
+    headers: { apikey: c.supabaseKey, Authorization: 'Bearer ' + c.supabaseKey, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ p_ids: [a.dataset.ad], p_kind: 'click' }) }); } catch (x) {}
+}, true);
+
+/* ---------- what buyers see ---------- */
+// A boosted product looks like any product card, marked Sponsorisé.
+function sponsoredCard(a) {
+  const p = { id: a.product_id, name: a.name, price: a.price, photo_path: a.photo_path, shop_name: a.shop_name, verified: a.verified, hood: a.hood };
+  return prodCard(p).replace('<div class="pcard">', `<div class="pcard sponsored" data-ad="${esc(a.id)}">`)
+    .replace('<div class="pi">', `<div class="pi"><span class="spon">${t('sponsored')}</span>`);
+}
+function sponsoredShop(a) {
+  return `<a class="shopcard spon-shop" data-ad="${esc(a.id)}" href="?s=${encodeURIComponent(a.shop_handle)}"><span class="avatar">${esc(a.shop_name[0])}</span>
+    <span><b>${esc(a.shop_name)}${a.verified ? ' ✓' : ''}</b><span class="small muted">${esc(a.hood)}, ${esc(a.city)} · <span class="spon">${t('featuredShop')}</span></span></span><span class="go">${t('seeShop')}</span></a>`;
+}
+// Banners (outside brands, marked Pub) and Boutikwat promos.
+function bannerStrip(list) {
+  if (!list.length) return '';
+  return `<div class="banners" role="region" aria-label="${t('adsRegion')}">${list.map(a => {
+    const href = a.link_url || '#', ext = /^https:/.test(href), img = adImg(a.image_path);
+    return `<a class="banner${img ? ' has-img' : ''}" data-ad="${esc(a.id)}" href="${esc(href)}" ${ext ? 'target="_blank" rel="noopener sponsored"' : ''}
+      ${img ? `style="background-image:linear-gradient(90deg,rgba(29,20,14,.78),rgba(29,20,14,.15)),url('${esc(img)}')"` : ''}>
+      ${a.kind === 'banner' ? `<span class="pubtag">${t('pubTag')}${a.advertiser ? ' · ' + esc(a.advertiser) : ''}</span>` : ''}
+      <b>${esc(a.title)}</b>${a.body ? `<span>${esc(a.body)}</span>` : ''}${a.cta ? `<em>${esc(a.cta)} →</em>` : ''}</a>`;
+  }).join('')}</div>`;
+}
+// Home: banners + featured shops at the top; boosted products mixed into the grid (search: at the top of matching results).
+async function homeAds(H) {
+  const searching = !!(H.q || H.cat);
+  const top = await getAds('home', { city: H.city, limit: 12 });
+  const banners = top.filter(a => a.kind === 'banner' || a.kind === 'promo'), shops = top.filter(a => a.kind === 'shop').slice(0, 3);
+  const el = $('h-ads');
+  if (el) {
+    el.innerHTML = bannerStrip(banners) + (shops.length && !searching ? `<div class="sec-head"><h3>${t('featuredShops')}</h3></div><div class="grid3 spon-shops">${shops.map(sponsoredShop).join('')}</div>` : '');
+    adSeen(banners.concat(searching ? [] : shops));
+  }
+  const prods = searching ? (await getAds('search', { city: H.city, cat: H.cat, q: H.q, limit: 2 })).filter(a => a.kind === 'product')
+    : top.filter(a => a.kind === 'product').slice(0, 2);
+  return prods;
+}
+function mixSponsored(items, prods, searching) {
+  if (!prods.length) return items.map(prodCard).join('');
+  const ids = new Set(prods.map(a => a.product_id)), cards = items.filter(p => !ids.has(p.id)).map(prodCard);
+  const sp = prods.map(sponsoredCard);
+  if (searching) return sp.join('') + cards.join('');
+  [2, 7].forEach((at, i) => { if (sp[i]) cards.splice(Math.min(at, cards.length), 0, sp[i]); });
+  return cards.join('');
+}
+// Product page: other sellers' boosted products in the same category.
+async function productAds(p, s) {
+  const list = (await getAds('product', { cat: p.category, exclude: p.id, limit: 4 })).filter(a => a.kind === 'product' && a.shop_id !== s.id);
+  const el = $('pd-spon'); if (!el || !list.length) return;
+  el.innerHTML = `<div class="sec-head" style="margin-top:30px"><h3>${t('youMayLike')}</h3><span class="spon">${t('sponsored')}</span></div><div class="pgrid">${list.map(sponsoredCard).join('')}</div>`;
+  adSeen(list);
+}
+
+/* ---------- Annonces page (?ads) ---------- */
+const AN = { q: '', city: '', cat: '', items: [], more: false };
+async function renderAnnonces() {
+  const q = new URLSearchParams(location.search);
+  document.title = t('annoncesTitle') + ' · Boutikwat';
+  if (q.has('post')) return renderPostAnnonce();
+  if (q.has('mine')) return renderMyAnnonces();
+  AN.q = q.get('q') || ''; AN.cat = AD_CATS.includes(q.get('cat')) ? q.get('cat') : '';
+  try { AN.city = q.get('city') || localStorage.getItem('bayam.city') || ''; } catch (e) { AN.city = q.get('city') || ''; }
+  root.innerHTML = `<section class="hero home"><div class="wrap">
+      <label class="city-pill"><span class="sr-only">${t('city')}</span><select id="an-city" aria-label="${t('city')}"><option value="">${t('allCities')}</option>${CITIES.filter(c => c !== 'Other').map(c => `<option ${AN.city === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+      <h1>${t('annoncesTitle')}</h1><p class="sub">${t('annoncesText')}</p>
+      <form class="search v2" id="an-search" role="search">${IC('search')}<input id="an-q" type="search" placeholder="${t('annoncesSearchPh')}" value="${esc(AN.q)}" aria-label="${t('annoncesSearchPh')}"><button type="submit" aria-label="${t('search')}">${IC('search')}</button></form>
+    </div></section>
+    <main class="wrap">
+      <div class="row" style="justify-content:space-between;margin:4px 0 10px;gap:10px"><a class="btn" href="?ads&post">${IC('plus', 'style="width:18px;height:18px"')} ${t('postAnnonce')}</a>${session ? `<a href="?ads&mine">${t('myAnnonces')}</a>` : ''}</div>
+      <div class="chips" role="group" aria-label="${t('productCategory')}">${['', ...AD_CATS].map(c => `<button class="${AN.cat === c ? 'sun' : 'ghost'}" data-acat="${c}" aria-pressed="${AN.cat === c}">${c ? AD_CAT_EMOJI[c] + ' ' + t('ac_' + c) : t('catAll')}</button>`).join('')}</div>
+      <section id="an-ads"></section>
+      <div class="pgrid" id="an-grid">${skeletons(6)}</div>
+      <p style="text-align:center;margin-top:14px"><button class="ghost" id="an-more" hidden>${t('loadMore')}</button></p>
+      <p class="small muted" style="margin-top:18px">${IC('verified', 'style="width:16px;height:16px"')} ${t('annonceSafety')}</p>
+    </main>${footer()}`;
+  setBnav('buyer', 'annonces');
+  const keep = () => { const u = new URLSearchParams({ ads: '' }); if (AN.q) u.set('q', AN.q); if (AN.city) u.set('city', AN.city); if (AN.cat) u.set('cat', AN.cat); history.replaceState(null, '', '?' + u.toString().replace('ads=', 'ads')); };
+  const rerun = () => { keep(); loadAnnonces(false); };
+  $('an-search').onsubmit = e => { e.preventDefault(); AN.q = $('an-q').value.trim(); rerun(); };
+  $('an-city').onchange = () => { AN.city = $('an-city').value; try { localStorage.setItem('bayam.city', AN.city); } catch (e) {} rerun(); };
+  root.querySelector('.chips').onclick = e => { const b = e.target.closest('[data-acat]'); if (!b) return; AN.cat = b.dataset.acat;
+    root.querySelectorAll('[data-acat]').forEach(x => { x.className = x.dataset.acat === AN.cat ? 'sun' : 'ghost'; x.setAttribute('aria-pressed', x.dataset.acat === AN.cat); }); rerun(); };
+  $('an-more').onclick = () => loadAnnonces(true);
+  $('an-grid').onclick = e => { const c = e.target.closest('[data-an]'); if (c) { e.preventDefault(); annonceDialog(AN.items.find(x => x.id === c.dataset.an)); } };
+  getAds('annonces', { city: AN.city, limit: 6 }).then(list => { const b = list.filter(a => a.kind === 'banner' || a.kind === 'promo'); const el = $('an-ads'); if (el && b.length) { el.innerHTML = bannerStrip(b); adSeen(b); } });
+  loadAnnonces(false);
+  const open = q.get('a'); if (open) { const { data } = await sb.rpc('browse_classifieds', { p_limit: 60 }); const it = (data || []).find(x => x.id === open); if (it) annonceDialog(it); }
+}
+async function loadAnnonces(append) {
+  const { data, error } = await sb.rpc('browse_classifieds', { p_q: AN.q || null, p_city: AN.city || null, p_category: AN.cat || null, p_limit: 24, p_offset: append ? AN.items.length : 0 });
+  if (error) { $('an-grid').innerHTML = `<p class="err">${esc(errText(error))}</p>`; return; }
+  AN.items = append ? AN.items.concat(data || []) : (data || []); AN.more = (data || []).length === 24;
+  $('an-grid').innerHTML = AN.items.map(annonceCard).join('') || `<div class="empty" style="grid-column:1/-1">${t('noAnnonces')}<br><a href="?ads&post">${t('postFirst')}</a></div>`;
+  $('an-more').hidden = !AN.more;
+}
+const anPrice = c => (c.price == null ? t('priceOnAsk') : c.price === 0 ? t('free') : fmt(c.price));
+function anThumb(c, cls = 'thumb') {
+  const u = clsImg(c.photo_paths && c.photo_paths[0]);
+  return u ? `<div class="${cls}" style="background-image:url('${esc(u)}')" role="img" aria-label="${esc(c.title)}"></div>`
+    : `<div class="${cls} an-ph" aria-hidden="true">${AD_CAT_EMOJI[c.category] || '✨'}</div>`;
+}
+function annonceCard(c) {
+  return `<div class="pcard"><a class="pl" data-an="${esc(c.id)}" href="?ads&a=${encodeURIComponent(c.id)}">${anThumb(c)}
+    <div class="pi"><span class="pp">${anPrice(c)}</span><span class="pn">${esc(c.title)}</span>
+    <span class="ps">${AD_CAT_EMOJI[c.category] || ''} ${t('ac_' + c.category)} · ${esc(c.hood ? c.hood + ', ' : '')}${esc(c.city)}</span></div></a></div>`;
+}
+function annonceDialog(c) {
+  if (!c) return;
+  const f = $('dlg-form'), link = location.origin + '/?ads&a=' + c.id;
+  const photos = (c.photo_paths || []).map(clsImg).filter(Boolean);
+  f.innerHTML = `<div class="sheet-grab" aria-hidden="true"></div>
+    ${photos.length ? `<div class="an-photos">${photos.map(u => `<img src="${esc(u)}" alt="" loading="lazy">`).join('')}</div>` : ''}
+    <span class="small muted">${AD_CAT_EMOJI[c.category]} ${t('ac_' + c.category)} · ${esc(c.hood ? c.hood + ', ' : '')}${esc(c.city)} · ${dd(c.created_at)}</span>
+    <h3 style="margin:4px 0">${esc(c.title)}</h3><div class="bigprice" style="font-size:24px">${anPrice(c)}</div>
+    <p style="white-space:pre-line">${esc(c.body)}</p>
+    <div class="note small" style="background:var(--sun-soft);border-radius:var(--r-sm);padding:10px 12px">${t('annonceSafety')}</div>
+    <div class="dlg-actions"><a class="btn wa" target="_blank" rel="noopener" href="${esc(waLink(c.phone, t('waAnnonce', { title: c.title, link })))}">${WA_IC} ${t('contactWa')}</a>
+      <div class="row" style="justify-content:center;gap:16px"><a target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(c.title + ' · ' + link)}">${t('shareWa')}</a><button type="button" class="linkish" id="an-report">${t('reportAnnonce')}</button></div>
+      <button type="button" class="ghost" id="an-x">${t('close')}</button></div>`;
+  f.onsubmit = e => e.preventDefault();
+  $('an-x').onclick = () => $('dlg').close();
+  $('an-report').onclick = () => reportAnnonce(c);
+  $('dlg').showModal();
+}
+function reportAnnonce(c) {
+  const f = $('dlg-form');
+  f.innerHTML = `<h3>${t('reportAnnonce')}</h3><label for="ra-why">${t('reportWhy')}</label>
+    <select id="ra-why">${['scam', 'prohibited', 'fake', 'abusive', 'other'].map(k => `<option value="${k}">${t('rr_' + k)}</option>`).join('')}</select>
+    <label for="ra-more">${t('reportMore')}</label><textarea id="ra-more" maxlength="500" rows="3"></textarea><p class="err" id="ra-err"></p>
+    <div class="dlg-actions"><button type="submit">${t('send')}</button><button type="button" class="ghost" id="ra-x">${t('close')}</button></div>`;
+  $('ra-x').onclick = () => $('dlg').close();
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const { error } = await sb.rpc('report_classified', { p_id: c.id, p_reason: $('ra-why').value, p_details: $('ra-more').value });
+    if (error) { $('ra-err').textContent = errText(error); return; }
+    f.innerHTML = `<h3>${t('reportThanks')}</h3><p class="muted">${t('reportThanksAnnonce')}</p><div class="dlg-actions"><button type="button" id="ra-ok">${t('close')}</button></div>`;
+    $('ra-ok').onclick = () => $('dlg').close();
+  };
+}
+
+/* sign in on the Annonces pages (no shop needed) */
+function annonceSignIn(back) {
+  root.innerHTML = `<main class="wrap" style="max-width:520px;padding-top:28px"><form class="card" id="as-form" style="display:grid;gap:4px">
+    <h2 style="margin:0">${t('postAnnonce')}</h2><p class="muted small">${t('annonceSignIn')}</p>
+    <label for="as-email">${t('email')}</label><input id="as-email" type="email" required autocomplete="email" placeholder="toi@exemple.com">
+    <div id="as-code-box" hidden><label for="as-code">${t('code')}</label><input id="as-code" inputmode="numeric" autocomplete="one-time-code" maxlength="10"></div>
+    <p class="err" id="as-err"></p><button type="submit" id="as-go">${t('sendCode')}</button><p class="small muted" id="as-note"></p>
+    <a href="?ads">← ${t('annoncesTitle')}</a></form></main>${footer()}`;
+  let sent = false;
+  $('as-form').onsubmit = async e => {
+    e.preventDefault(); $('as-err').textContent = ''; $('as-go').disabled = true;
+    const email = $('as-email').value.trim();
+    if (!sent) {
+      const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname + back } });
+      $('as-go').disabled = false;
+      if (error) { $('as-err').textContent = errText(error); return; }
+      sent = true; $('as-code-box').hidden = false; $('as-go').textContent = t('verify'); $('as-note').textContent = t('codeSent'); $('as-code').focus();
+    } else {
+      const { error } = await sb.auth.verifyOtp({ email, token: $('as-code').value.trim(), type: 'email' });
+      $('as-go').disabled = false;
+      if (error) { $('as-err').textContent = t('e_code'); return; }
+      route();
+    }
+  };
+}
+
+/* post an annonce */
+function renderPostAnnonce() {
+  if (!session) return annonceSignIn('?ads&post');
+  $('sign-out').hidden = false; $('sign-out').textContent = t('signOut'); $('sign-out').title = t('signOut');
+  root.innerHTML = `<main class="wrap" style="max-width:620px;padding-top:22px"><p class="small"><a href="?ads">← ${t('annoncesTitle')}</a></p>
+    <form class="card" id="pa" style="display:grid;gap:2px"><h2 style="margin:0 0 6px">${t('postAnnonce')}</h2>
+      <label for="pa-title">${t('anTitle')}</label><input id="pa-title" required minlength="3" maxlength="80" placeholder="${t('anTitlePh')}">
+      <div class="grid2" style="gap:10px"><div><label for="pa-cat">${t('productCategory')}</label><select id="pa-cat">${AD_CATS.map(c => `<option value="${c}">${AD_CAT_EMOJI[c]} ${t('ac_' + c)}</option>`).join('')}</select></div>
+        <div><label for="pa-price">${t('anPrice')}</label><input id="pa-price" type="number" min="0" step="50" placeholder="${t('anPricePh')}"></div></div>
+      <div class="grid2" style="gap:10px"><div><label for="pa-city">${t('city')}</label><select id="pa-city">${CITIES.map(c => `<option value="${c}">${c === 'Other' ? t('otherCity') : c}</option>`).join('')}</select></div>
+        <div><label for="pa-hood">${t('hood')}</label><input id="pa-hood" maxlength="60" placeholder="${t('optional')}"></div></div>
+      <label for="pa-phone">${t('anPhone')}</label><input id="pa-phone" type="tel" required placeholder="6XX XX XX XX"><p class="small muted">${t('anPhoneHelp')}</p>
+      <label for="pa-body">${t('anBody')}</label><textarea id="pa-body" required minlength="10" maxlength="1000" rows="5" placeholder="${t('anBodyPh')}"></textarea>
+      <label for="pa-photos">${t('anPhotos')}</label><input id="pa-photos" type="file" accept="image/*" multiple>
+      <label style="display:flex;gap:10px;align-items:flex-start;color:var(--ink);margin-top:8px"><input id="pa-ok" type="checkbox" required style="width:auto;min-height:0;margin-top:4px"><span class="small">${t('anConsent')} <a href="?terms" target="_blank">${t('termsLink')}</a></span></label>
+      <p class="err" id="pa-err"></p><button type="submit" id="pa-go">${t('anSubmit')}</button>
+      <p class="small muted">${t('anReviewNote')}</p></form></main>${footer()}`;
+  try { const c = localStorage.getItem('bayam.city'); if (c) $('pa-city').value = c; } catch (e) {}
+  $('pa').onsubmit = async e => {
+    e.preventDefault(); $('pa-err').textContent = '';
+    if (!isCmMobile($('pa-phone').value)) { $('pa-err').textContent = t('e_phone_cm'); return; }
+    const files = [...$('pa-photos').files].slice(0, 4);
+    $('pa-go').disabled = true; $('pa-go').textContent = t('saving');
+    try {
+      const paths = [];
+      for (const f of files) {
+        const blob = await resizeImage(f), path = `${session.user.id}/${crypto.randomUUID()}.jpg`;
+        const { error } = await sb.storage.from('classified-photos').upload(path, blob, { contentType: 'image/jpeg' });
+        if (error) throw error; paths.push(path);
+      }
+      const price = $('pa-price').value === '' ? null : +$('pa-price').value;
+      const { error } = await sb.rpc('post_classified', { p_title: $('pa-title').value.trim(), p_body: $('pa-body').value.trim(), p_price: price,
+        p_category: $('pa-cat').value, p_city: $('pa-city').value, p_hood: $('pa-hood').value.trim(), p_phone: $('pa-phone').value, p_photos: paths });
+      if (error) throw error;
+      history.replaceState(null, '', '?ads&mine&posted=1'); renderMyAnnonces();
+    } catch (err) {
+      const m = String(err.message || '');
+      $('pa-err').textContent = /annonce_limit/.test(m) ? t('e_annonce_limit') : /bad_phone/.test(m) ? t('e_phone_cm') : errText(err);
+      $('pa-go').disabled = false; $('pa-go').textContent = t('anSubmit');
+    }
+  };
+}
+
+/* the poster's own annonces */
+async function renderMyAnnonces() {
+  if (!session) return annonceSignIn('?ads&mine');
+  $('sign-out').hidden = false; $('sign-out').textContent = t('signOut'); $('sign-out').title = t('signOut');
+  const { data, error } = await sb.from('classifieds').select('*').eq('owner_id', session.user.id).order('created_at', { ascending: false });
+  const posted = new URLSearchParams(location.search).has('posted');
+  root.innerHTML = `<main class="wrap" style="max-width:760px;padding-top:22px"><p class="small"><a href="?ads">← ${t('annoncesTitle')}</a></p>
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">${t('myAnnonces')}</h2><a class="btn" href="?ads&post">${IC('plus', 'style="width:18px;height:18px"')} ${t('postAnnonce')}</a></div>
+    ${posted ? `<div class="card" style="border:2px solid var(--ok);margin:12px 0">${IC('check')} <b>${t('anPosted')}</b><p class="small muted" style="margin:4px 0 0">${t('anReviewNote')}</p></div>` : ''}
+    ${error ? `<p class="err">${esc(errText(error))}</p>` : ''}
+    <div class="grid2" style="margin-top:12px" id="ma">${(data || []).map(c => {
+      const st = c.status === 'live' && new Date(c.expires_at) < new Date() ? 'expired' : c.status;
+      return `<div class="card ocard"><div class="oh">${anThumb(c)}<div><strong>${esc(c.title)}</strong><div class="small muted">${anPrice(c)} · ${esc(c.city)}</div></div></div>
+        <div class="row small" style="justify-content:space-between"><span class="pill ${st === 'live' ? 'ok' : st === 'pending' ? 'sun' : ''}">${t('as_' + st)}</span>
+          <span>${st === 'live' ? t('untilDate', { d: dd(c.expires_at) }) : st === 'rejected' && c.review_note ? esc(c.review_note) : ''}</span></div>
+        <div class="acts2">${st === 'live' ? `<a class="btn ghost" href="?ads&a=${c.id}">${t('see')}</a><button class="ok" data-ma="sold" data-id="${c.id}">${t('markSold')}</button>` : ''}
+          ${(st === 'live' || st === 'expired') && c.approved_at ? `<button class="ghost" data-ma="renew" data-id="${c.id}">${t('renew30')}</button>` : ''}
+          ${['live', 'pending', 'expired'].includes(st) ? `<button class="ghost" data-ma="remove" data-id="${c.id}">${t('takeDown')}</button>` : ''}</div></div>`;
+    }).join('') || `<div class="empty" style="grid-column:1/-1">${t('noMyAnnonces')}</div>`}</div></main>${footer()}`;
+  setBnav('buyer', 'annonces');
+  $('ma').onclick = async e => {
+    const b = e.target.closest('[data-ma]'); if (!b) return;
+    if (b.dataset.ma === 'remove' && !(await confirmBox(t('confirmTakeDown')))) return;
+    b.disabled = true;
+    const { error } = await sb.rpc('my_classified_action', { p_id: b.dataset.id, p_action: b.dataset.ma });
+    if (error) alertBox(errText(error)); renderMyAnnonces();
+  };
+}
+
+/* ---------- sellers: promote (Pub tab) ---------- */
+async function viewAds() {
+  const v = $('view');
+  if (!me.payCfg) { const c = await payCall({ action: 'config' }); me.payCfg = c && !c.error ? c : { card: null, mobile: null }; }
+  const P = me.payCfg.boost_prices || { product: { 7: 1000, 30: 3500 }, shop: { 7: 2500, 30: 8000 } };
+  const { data: mine } = await sb.rpc('my_ads');
+  const ok = me.products.filter(p => p.active !== false && p.review_status === 'ok');
+  const now = new Date();
+  v.innerHTML = `<div id="pay-status"></div>
+    <div class="sec-head"><h2 style="margin:0">${t('promoteTitle')}</h2></div><p class="muted" style="margin-top:0">${t('promoteText')}</p>
+    <div class="grid2">
+      <form class="card boost-card" id="bp"><span class="fi">${IC('star')}</span><h3>${t('boostProduct')}</h3><p class="small muted">${t('boostProductText')}</p>
+        <label for="bp-prod">${t('product')}</label><select id="bp-prod" ${ok.length ? '' : 'disabled'}>${ok.map(p => `<option value="${p.id}">${esc(p.name)} · ${fmt(p.price)}</option>`).join('') || `<option>${t('noProductsYet')}</option>`}</select>
+        <div class="chips" style="margin:10px 0 6px">${[7, 30].map((d, i) => `<label class="dchip"><input type="radio" name="bp-days" value="${d}" ${i ? '' : 'checked'}><span>${t('daysN', { n: d })} · ${fmt(P.product[d])}</span></label>`).join('')}</div>
+        <button type="submit" ${ok.length ? '' : 'disabled'}>${t('boostNow')}</button></form>
+      <form class="card boost-card" id="bs"><span class="fi">${IC('home')}</span><h3>${t('boostShop')}</h3><p class="small muted">${t('boostShopText')}</p>
+        <div class="chips" style="margin:10px 0 6px">${[7, 30].map((d, i) => `<label class="dchip"><input type="radio" name="bs-days" value="${d}" ${i ? '' : 'checked'}><span>${t('daysN', { n: d })} · ${fmt(P.shop[d])}</span></label>`).join('')}</div>
+        <button type="submit">${t('boostNow')}</button></form>
+    </div>
+    <div class="sec-head"><h3>${t('myBoosts')}</h3></div>
+    ${(mine || []).length ? `<div class="card" style="overflow-x:auto"><table class="ins-table"><thead><tr><th>${t('boostWhat')}</th><th>${t('boostWhen')}</th><th>${t('views')}</th><th>${t('taps')}</th><th>${t('statusCol')}</th></tr></thead><tbody>
+      ${mine.map(a => { const live = a.status === 'active' && new Date(a.ends_at) > now && new Date(a.starts_at) <= now;
+        const st = a.status === 'active' ? (new Date(a.ends_at) <= now ? 'ended' : new Date(a.starts_at) > now ? 'queued' : 'active') : a.status;
+        const pr = me.products.find(p => p.id === a.product_id);
+        return `<tr><td>${a.kind === 'shop' ? t('boostShop') : esc(pr ? pr.name : t('product'))}</td><td>${a.starts_at ? dd(a.starts_at) + ' → ' + dd(a.ends_at) : '–'}</td>
+          <td>${num(a.views)}</td><td>${num(a.clicks)}${a.views ? ` <span class="muted small">(${Math.round(100 * a.clicks / a.views)} %)</span>` : ''}</td><td><span class="pill ${live ? 'ok' : ''}">${t('bst_' + st)}</span></td></tr>`; }).join('')}
+      </tbody></table></div>` : `<div class="empty">${t('noBoosts')}</div>`}
+    <p class="small muted" style="margin-top:12px">${t('boostRules')}</p>`;
+  $('bp').onsubmit = e => { e.preventDefault(); boostDialog('product', $('bp-prod').value, +$('bp').querySelector('[name=bp-days]:checked').value, P); };
+  $('bs').onsubmit = e => { e.preventDefault(); boostDialog('shop', null, +$('bs').querySelector('[name=bs-days]:checked').value, P); };
+  if (me.boostPick) { const x = me.boostPick; me.boostPick = null; if (ok.some(p => p.id === x)) { $('bp-prod').value = x; $('bp').scrollIntoView({ block: 'center' }); } }
+}
+function boostDialog(kind, productId, days, P) {
+  const cfg = me.payCfg, f = $('dlg-form'), price = P[kind][days];
+  const pr = me.products.find(p => p.id === productId);
+  const off = k => (k !== 'card' && (cfg.mobile_soon || !cfg.mobile)) || (k === 'card' && !cfg.card) || (cfg.off || []).includes(k);
+  const first = ['mtn', 'orange', 'card'].find(k => !off(k));
+  f.innerHTML = `<div class="sheet-grab" aria-hidden="true"></div><h3>${kind === 'shop' ? t('boostShop') : t('boostProduct')}</h3>
+    ${pr ? `<div class="mini">${thumb(pr)}<span><b>${esc(pr.name)}</b><span class="small muted">${t('daysN', { n: days })}</span></span><span class="mp">${fmt(price)}</span></div>` : `<p>${t('daysN', { n: days })} · <b>${fmt(price)}</b></p>`}
+    <label>${t('payPlanWith')}</label>
+    <div class="pay-opts one">${[['mtn', 'MTN MoMo', '#ffcc00'], ['orange', 'Orange Money', '#ff7900'], ['card', t('pm_card'), '#1d140e']].map(([k, n, c]) => `<label style="${off(k) ? 'opacity:.55' : ''}"><input type="radio" name="bm" value="${k}" ${off(k) ? 'disabled' : ''} ${k === first ? 'checked' : ''}><span class="dot" style="background:${c}"></span>${n}${off(k) && k !== 'card' && cfg.mobile_soon ? ` <span class="small muted">· ${t('soon')}</span>` : ''}</label>`).join('')}</div>
+    <div id="bm-phone-box"><label for="bm-phone">${t('payPhone')}</label><input id="bm-phone" type="tel" value="${esc(String(me.shop.phone || '').replace(/^\+?237/, ''))}"></div>
+    <div class="sum"><div class="strong"><span>${t('total')}</span><span>${fmt(price)}</span></div><div class="muted"><span>${t('boostOnce')}</span><span></span></div></div>
+    <p class="err" id="bm-err">${first ? '' : t('payNoneNow')}</p>
+    <div class="dlg-actions"><button type="submit" id="bm-go" ${first ? '' : 'disabled'}>${t('payNow')}</button><button type="button" class="ghost" id="bm-x">${t('close')}</button></div>`;
+  const sync = () => { const m = f.querySelector('[name=bm]:checked'); $('bm-phone-box').hidden = !m || m.value === 'card'; };
+  f.onchange = sync; sync();
+  $('bm-x').onclick = () => $('dlg').close();
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const method = f.querySelector('[name=bm]:checked').value;
+    if (method !== 'card' && !isCmMobile($('bm-phone').value)) { $('bm-err').textContent = t('e_phone_cm'); return; }
+    $('bm-go').disabled = true; $('bm-err').textContent = '';
+    const r = await payCall({ action: 'boost', kind, product_id: productId, days, method, phone: $('bm-phone').value });
+    if (r.error) { $('bm-go').disabled = false; $('bm-err').textContent = payErr(r.error); return; }
+    if (r.url) { location.href = r.url; return; }
+    $('dlg').close(); me.tab = 'ads'; waitForPayment(r.payment_id, method, null, true);
+  };
+  $('dlg').showModal();
+}
+
+/* ---------- admin: Adverts tab ---------- */
+async function admAdverts() {
+  const v = $('aview');
+  const [{ data: pend }, { data: ads }] = await Promise.all([sb.rpc('admin_classifieds', { p_status: 'pending' }), sb.rpc('admin_ads')]);
+  const now = new Date();
+  const flag = c => (c.flags || []).length ? `<div class="small err">${A('Flagged words', 'Mots repérés')}: ${c.flags.map(x => esc(x.split(':')[0])).join(', ')}</div>` : '';
+  v.innerHTML = `<h2>${A('Annonces to check', 'Annonces à vérifier')} <span class="pill sun">${(pend || []).length}</span></h2>
+    <p class="muted small">${A('Nothing goes live until you approve it. Reject scams, banned items and anything misleading.', 'Rien n’est publié avant ton accord. Refuse les arnaques, les produits interdits et ce qui est trompeur.')}</p>
+    <div class="grid3" style="grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr))" id="adm-an">${(pend || []).map(r => { const c = r.c; return `<div class="card ocard">
+      <div class="oh">${anThumb(c)}<div><strong>${esc(c.title)}</strong><div class="small muted">${AD_CAT_EMOJI[c.category]} ${t('ac_' + c.category)} · ${anPrice(c)} · ${esc(c.city)}</div></div></div>
+      <p class="small" style="white-space:pre-line;margin:0">${esc(c.body)}</p>
+      ${(c.photo_paths || []).length > 1 ? `<div class="an-photos small-ph">${c.photo_paths.map(p => `<img src="${esc(clsImg(p))}" alt="">`).join('')}</div>` : ''}
+      <div class="small muted">${esc(r.owner_email || '')} · ${esc(c.phone)} · ${dt(c.created_at)}${r.reports ? ` · <b class="err">${r.reports} ${A('reports', 'signalements')}</b>` : ''}${c.review_note === 'reported' ? ` · ${A('back after reports', 'revenue après signalements')}` : ''}</div>
+      ${flag(c)}
+      <div class="acts2"><button class="ok" data-an-ok="${c.id}">${A('Approve', 'Approuver')}</button><button class="ghost" data-an-no="${c.id}">${A('Reject', 'Refuser')}</button>
+        <a class="btn wa" style="flex:0 0 46px;padding:0" target="_blank" rel="noopener" aria-label="WhatsApp" href="${esc(waLink(c.phone, A(`Hello, about your annonce "${c.title}" on Boutikwat:`, `Bonjour, à propos de ton annonce « ${c.title} » sur Boutikwat :`)))}">${WA_IC}</a></div></div>`; }).join('') || `<div class="empty">${A('Nothing to check.', 'Rien à vérifier.')}</div>`}</div>
+
+    <div class="sec-head" style="margin-top:28px"><h2 style="margin:0">${A('Adverts', 'Publicités')}</h2><button type="button" id="ad-new">${IC('plus', 'style="width:16px;height:16px"')} ${A('New banner or promo', 'Nouvelle bannière ou promo')}</button></div>
+    <div class="card" style="overflow-x:auto"><table class="ins-table"><thead><tr><th>${A('Advert', 'Publicité')}</th><th>${A('Dates', 'Dates')}</th><th>${A('Paid', 'Payé')}</th><th>${t('views')}</th><th>${t('taps')}</th><th></th></tr></thead><tbody id="adm-ads">
+      ${(ads || []).map(r => { const a = r.ad, live = a.status === 'active' && new Date(a.ends_at) > now;
+        const what = a.kind === 'product' ? `${A('Product', 'Produit')}: ${esc(r.product_name || '')} · ${esc(r.shop_name || '')}` : a.kind === 'shop' ? `${A('Shop', 'Boutique')}: ${esc(r.shop_name || '')}`
+          : `${a.kind === 'banner' ? A('Banner', 'Bannière') : 'Promo'}: ${esc(a.title || '')}${a.advertiser ? ' · ' + esc(a.advertiser) : ''}`;
+        return `<tr><td>${what}<div class="small muted">${(a.placements || []).map(x => t('pl_' + x)).join(', ')}${a.city ? ' · ' + esc(a.city) : ''}</div></td>
+          <td class="small">${a.starts_at ? dd(a.starts_at) + ' → ' + dd(a.ends_at) : '–'}</td><td>${a.price ? fmt(a.price) : '–'}</td><td>${num(a.views)}</td><td>${num(a.clicks)}</td>
+          <td><span class="pill ${live ? 'ok' : ''}">${live ? A('Live', 'En ligne') : t('bst_' + (a.status === 'active' ? 'ended' : a.status))}</span>
+            <div class="row" style="gap:6px;margin-top:6px">${a.status === 'active' && live ? `<button class="ghost" data-ad-st="paused" data-id="${a.id}" style="min-height:34px">${A('Pause', 'Pause')}</button>` : ''}
+              ${a.status === 'paused' ? `<button class="ghost" data-ad-st="active" data-id="${a.id}" style="min-height:34px">${A('Resume', 'Reprendre')}</button>` : ''}
+              ${live || a.status === 'paused' ? `<button class="ghost" data-ad-st="ended" data-id="${a.id}" style="min-height:34px">${A('End', 'Arrêter')}</button>` : ''}</div></td></tr>`; }).join('') || `<tr><td colspan="6" class="muted">${A('No adverts yet.', 'Aucune publicité pour l’instant.')}</td></tr>`}
+    </tbody></table></div>
+    <p class="small muted">${A('Sellers’ boosts appear here by themselves once paid. Brand banners are arranged and paid with you directly; record the amount so it shows here.', 'Les mises en avant des vendeurs apparaissent ici dès qu’elles sont payées. Les bannières de marques se négocient et se paient avec toi ; note le montant pour le voir ici.')}</p>`;
+  v.onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'ad-new') return adFormDialog();
+    if (b.dataset.anOk) return admAct('admin_set_classified', { p_id: b.dataset.anOk, p_status: 'live' });
+    if (b.dataset.anNo) {
+      const note = await promptBox(A('Reject this annonce? Give a short reason the poster will see.', 'Refuser cette annonce ? Donne une raison courte que l’auteur verra.'), A('Not allowed on Boutikwat', 'Non autorisé sur Boutikwat'));
+      if (note !== null) admAct('admin_set_classified', { p_id: b.dataset.anNo, p_status: 'rejected', p_note: note });
+      return;
+    }
+    if (b.dataset.adSt) {
+      if (b.dataset.adSt === 'ended' && !(await confirmBox(A('End this advert now? It stops showing straight away.', 'Arrêter cette publicité maintenant ? Elle disparaît tout de suite.')))) return;
+      admAct('admin_set_ad_status', { p_ad: b.dataset.id, p_status: b.dataset.adSt });
+    }
+  };
+}
+// A small text question in the shared dialog. Resolves to the text, or null when closed.
+function promptBox(msg, value = '') {
+  return new Promise(res => {
+    const f = $('dlg-form');
+    f.innerHTML = `<p>${esc(msg)}</p><input id="pb-v" maxlength="200" value="${esc(value)}"><div class="dlg-actions"><button type="submit">${t('ok')}</button><button type="button" class="ghost" id="pb-x">${t('close')}</button></div>`;
+    $('pb-x').onclick = () => { $('dlg').close(); res(null); };
+    f.onsubmit = e => { e.preventDefault(); const v = $('pb-v').value.trim(); $('dlg').close(); res(v); };
+    $('dlg').showModal(); $('pb-v').focus();
+  });
+}
+function adFormDialog() {
+  const f = $('dlg-form'), today = new Date(), iso = d => d.toISOString().slice(0, 10);
+  const inWeek = new Date(today.getTime() + 7 * 864e5);
+  f.innerHTML = `<div class="sheet-grab" aria-hidden="true"></div><h3>${A('New banner or promo', 'Nouvelle bannière ou promo')}</h3>
+    <label for="af-kind">${A('Type', 'Type')}</label><select id="af-kind"><option value="banner">${A('Brand banner (shows “Pub”)', 'Bannière de marque (affiche « Pub »)')}</option><option value="promo">${A('Boutikwat promo', 'Promo Boutikwat')}</option></select>
+    <div id="af-adv-box"><label for="af-adv">${A('Advertiser', 'Annonceur')}</label><input id="af-adv" maxlength="80" placeholder="MTN Cameroon"></div>
+    <label for="af-title">${A('Title', 'Titre')}</label><input id="af-title" required maxlength="80">
+    <label for="af-body">${A('Short text', 'Texte court')}</label><input id="af-body" maxlength="160">
+    <div class="grid2" style="gap:10px"><div><label for="af-cta">${A('Button words', 'Texte du bouton')}</label><input id="af-cta" maxlength="24" placeholder="${A('Find out more', 'En savoir plus')}"></div>
+      <div><label for="af-link">${A('Link', 'Lien')}</label><input id="af-link" placeholder="https://… ${A('or', 'ou')} ?gift"></div></div>
+    <label for="af-img">${A('Picture (optional, wide)', 'Image (facultative, large)')}</label><input id="af-img" type="file" accept="image/*">
+    <fieldset style="border:0;padding:0;margin:8px 0 0"><legend class="small muted">${A('Where', 'Où')}</legend>
+      <div class="chips" style="margin:4px 0">${['home', 'annonces'].map(k => `<label class="dchip"><input type="checkbox" name="af-pl" value="${k}" checked><span>${t('pl_' + k)}</span></label>`).join('')}</div></fieldset>
+    <div class="grid3" style="grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:10px">
+      <div><label for="af-city">${t('city')}</label><select id="af-city"><option value="">${t('allCities')}</option>${CITIES.filter(c => c !== 'Other').map(c => `<option>${c}</option>`).join('')}</select></div>
+      <div><label for="af-from">${A('From', 'Du')}</label><input id="af-from" type="date" value="${iso(today)}" required></div>
+      <div><label for="af-to">${A('To', 'Au')}</label><input id="af-to" type="date" value="${iso(inWeek)}" required></div></div>
+    <label for="af-price">${A('Amount received (FCFA)', 'Montant reçu (FCFA)')}</label><input id="af-price" type="number" min="0" step="500" value="0">
+    <p class="err" id="af-err"></p>
+    <div class="dlg-actions"><button type="submit" id="af-go">${A('Publish', 'Publier')}</button><button type="button" class="ghost" id="af-x">${t('close')}</button></div>`;
+  const sync = () => { $('af-adv-box').hidden = $('af-kind').value !== 'banner'; };
+  $('af-kind').onchange = sync; sync();
+  $('af-x').onclick = () => $('dlg').close();
+  f.onsubmit = async e => {
+    e.preventDefault(); $('af-err').textContent = '';
+    const link = $('af-link').value.trim();
+    if (link && !/^(https:\/\/|\?)/.test(link)) { $('af-err').textContent = A('The link must start with https:// or ?', 'Le lien doit commencer par https:// ou ?'); return; }
+    const pl = [...f.querySelectorAll('[name=af-pl]:checked')].map(x => x.value);
+    if (!pl.length) { $('af-err').textContent = A('Choose at least one place.', 'Choisis au moins un endroit.'); return; }
+    const from = new Date($('af-from').value + 'T00:00:00'), to = new Date($('af-to').value + 'T23:59:59');
+    if (!(to > from)) { $('af-err').textContent = A('The end date must be after the start date.', 'La date de fin doit être après la date de début.'); return; }
+    $('af-go').disabled = true;
+    try {
+      let image_path = null; const file = $('af-img').files[0];
+      if (file) {
+        const blob = await resizeImage(file, 1400); image_path = `banners/${crypto.randomUUID()}.jpg`;
+        const { error } = await sb.storage.from('ad-images').upload(image_path, blob, { contentType: 'image/jpeg' }); if (error) throw error;
+      }
+      if (!image_path && !$('af-body').value.trim()) throw new Error(A('Add a short text or a picture.', 'Ajoute un texte court ou une image.'));
+      const { error } = await sb.rpc('admin_save_ad', { p: { kind: $('af-kind').value, title: $('af-title').value.trim(), body: $('af-body').value.trim(), cta: $('af-cta').value.trim(),
+        link_url: link, advertiser: $('af-kind').value === 'banner' ? $('af-adv').value.trim() : '', image_path, placements: pl, city: $('af-city').value,
+        starts_at: from.toISOString(), ends_at: to.toISOString(), price: +$('af-price').value || 0 } });
+      if (error) throw error;
+      $('dlg').close(); admAdverts();
+    } catch (err) { $('af-err').textContent = errText(err); $('af-go').disabled = false; }
+  };
+  $('dlg').showModal();
 }
 
 setLang(lang);
