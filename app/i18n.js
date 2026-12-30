@@ -382,4 +382,5 @@ boostRules:['A boost bought while another of the same kind is running starts whe
 boostDone:['Your boost is on. It shows as Sponsored from now.','Ta mise en avant est active. Elle s’affiche en Sponsorisé dès maintenant.'],
 pl_home:['Home page','Accueil'], pl_search:['Search','Recherche'], pl_product:['Product pages','Pages produit'], pl_annonces:['Classifieds page','Page Annonces'],
 ok:['OK','OK'], qaPromote:['Promote','Booster'], promoteBtn:['Promote','Booster'],
+e_handle_url:['Your shop link is just a short name, like “mimistyles”, not a web address.','Le lien de ta boutique est juste un nom court, comme « mimistyles », pas une adresse web.'],
 };

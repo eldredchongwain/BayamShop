@@ -201,6 +201,9 @@ function renderLanding() {
 }
 
 /* ---------- seller sign-up (create the shop) ---------- */
+// A shop link typed or pasted as a whole web address ("https://boutikwat.ayongnestudio.com/?s=mimi") keeps only the part after it.
+const stripSite = v => String(v || '').trim().replace(/^(https?:\/\/)?(www\.)?[a-z0-9.-]*(ayongnestudio\.com|pages\.dev|boutikwat[a-z0-9.-]*)\/?(\?s=)?/i, '').replace(/^(https?:\/\/|www\.)/i, '');
+const badHandle = h => /^(https?|www)(-|$)/.test(h) || /ayongnestudio|pages-dev|boutikwat-com/.test(h);
 function slug(s) { return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30); }
 function renderSignup() {
   root.innerHTML = `<main class="wrap"><div class="grid2">
@@ -225,11 +228,14 @@ function renderSignup() {
   const showLink = () => { const h = $('su-handle').value; $('su-link').textContent = h ? shopLink(h) : ''; };
   $('su-name').oninput = () => { if (!touched) { $('su-handle').value = slug($('su-name').value); showLink(); } };
   $('su-handle').oninput = () => { touched = true; $('su-handle').value = slug($('su-handle').value); showLink(); };
+  $('su-handle').onpaste = e => { const v = (e.clipboardData || window.clipboardData).getData('text'); if (!v) return; e.preventDefault(); touched = true; $('su-handle').value = slug(stripSite(v)); showLink(); };
+  $('su-handle').onblur = () => { $('su-err').textContent = badHandle($('su-handle').value) ? t('e_handle_url') : ''; };
   $('su').onsubmit = async e => {
     e.preventDefault(); $('su-err').textContent = '';
     if (!isCmMobile($('su-phone').value)) { $('su-err').textContent = t('e_phone_cm'); return; }
-    $('su-go').disabled = true;
     if (!depOk($('su-dep').value)) { $('su-err').textContent = t('e_dep'); return; }
+    if (badHandle($('su-handle').value)) { $('su-err').textContent = t('e_handle_url'); $('su-handle').focus(); return; }
+    $('su-go').disabled = true;
     const row = { owner_id: session.user.id, name: $('su-name').value.trim(), handle: $('su-handle').value, phone: $('su-phone').value.trim(), city: $('su-city').value, hood: $('su-hood').value.trim(), deposit_percent: +$('su-dep').value };
     const { error } = await sb.from('shops').insert(row);
     $('su-go').disabled = false;
