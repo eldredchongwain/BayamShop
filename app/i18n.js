@@ -383,4 +383,8 @@ boostDone:['Your boost is on. It shows as Sponsored from now.','Ta mise en avant
 pl_home:['Home page','Accueil'], pl_search:['Search','Recherche'], pl_product:['Product pages','Pages produit'], pl_annonces:['Classifieds page','Page Annonces'],
 ok:['OK','OK'], qaPromote:['Promote','Booster'], promoteBtn:['Promote','Booster'],
 e_handle_url:['Your shop link is just a short name, like “mimistyles”, not a web address.','Le lien de ta boutique est juste un nom court, comme « mimistyles », pas une adresse web.'],
+reviewsN:['{n} reviews','{n} avis'], seeAllReviews:['See all {n} reviews','Voir les {n} avis'], sellerReply:['Seller’s reply:','Réponse du vendeur :'], tab_reviews:['Reviews','Avis'],
+reviewsSellerText:['Buyers can review you once their order is delivered. A short, polite reply shows other buyers you care. It appears under the review on your shop page.','Les clients peuvent laisser un avis une fois livrés. Une réponse courte et polie montre aux autres que tu t’en occupes. Elle s’affiche sous l’avis sur ta boutique.'],
+reviewHiddenBy:['Hidden by Boutikwat','Masqué par Boutikwat'], yourReply:['Your reply','Ta réponse'], replyPh:['Thank you! …','Merci ! …'], saveReply:['Update reply','Modifier la réponse'], postReply:['Reply','Répondre'],
+noReviewsSeller:['No reviews yet. After a delivery, send the buyer their tracking link: they can leave a review there.','Pas encore d’avis. Après une livraison, envoie au client son lien de suivi : il peut y laisser un avis.'],
 };

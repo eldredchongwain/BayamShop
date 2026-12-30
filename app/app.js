@@ -245,8 +245,8 @@ function renderSignup() {
 }
 
 /* ---------- seller dashboard ---------- */
-const TABS = ['today','products','ads','grow','orders','cards','money','drops','leader','settings'];
-const MORE_TABS = ['ads','grow','cards','drops','leader','settings'];
+const TABS = ['today','products','ads','reviews','grow','orders','cards','money','drops','leader','settings'];
+const MORE_TABS = ['ads','reviews','grow','cards','drops','leader','settings'];
 async function load(what) {
   const id = me.shop.id;
   if (what.includes('products')) {
@@ -292,7 +292,7 @@ async function renderDashboard() {
     me.tab = b.dataset.stab; renderDashboard(); };
   root.insertAdjacentHTML('beforeend', me.tab === 'products' || me.tab === 'today' ? `<button type="button" class="fab" id="fab-add">${IC('plus')} ${t('fabProduct')}</button>` : '');
   { const fb = $('fab-add'); if (fb) fb.onclick = () => { me.tab = 'products'; me.openAdd = true; renderDashboard(); }; }
-  await ({ today: viewToday, ads: viewAds, products: viewProducts, cards: viewCards, orders: viewOrders, money: viewMoney, drops: viewDrops, leader: viewLeader, grow: viewGrow, settings: viewSettings })[me.tab]();
+  await ({ today: viewToday, ads: viewAds, reviews: viewReviews, products: viewProducts, cards: viewCards, orders: viewOrders, money: viewMoney, drops: viewDrops, leader: viewLeader, grow: viewGrow, settings: viewSettings })[me.tab]();
   if (me.openAdd && $('p-name')) { me.openAdd = false; $('add').scrollIntoView({ block: 'start' }); $('p-name').focus(); }
 }
 
@@ -332,7 +332,7 @@ function viewToday() {
 }
 function moreMenu() {
   const f = $('dlg-form');
-  f.innerHTML = `<div class="sheet-grab" aria-hidden="true"></div><h3>${t('navMore')}</h3><div class="more-list">${MORE_TABS.map(k => `<button type="button" data-mt="${k}">${IC({ ads: 'megaphone', grow: 'star', cards: 'share', drops: 'clock', leader: 'verified', settings: 'menu' }[k])}${t('tab_' + k)}</button>`).join('')}
+  f.innerHTML = `<div class="sheet-grab" aria-hidden="true"></div><h3>${t('navMore')}</h3><div class="more-list">${MORE_TABS.map(k => `<button type="button" data-mt="${k}">${IC({ ads: 'megaphone', reviews: 'star', grow: 'verified', cards: 'share', drops: 'clock', leader: 'verified', settings: 'menu' }[k])}${t('tab_' + k)}</button>`).join('')}
     <button type="button" data-mt="shop">${IC('home')}${t('seeMyShop')}</button><button type="button" data-mt="out">${IC('back')}${t('signOut')}</button></div><div class="dlg-actions"><button type="button" class="ghost" id="mm-x">${t('close')}</button></div>`;
   f.onsubmit = e => e.preventDefault();
   $('mm-x').onclick = () => $('dlg').close();
@@ -1035,11 +1035,30 @@ const SOCIALS = [
   ['X', 'https://x.com/boutikwat', 'M17.8 3h3.1l-6.8 7.7L22 21h-6.2l-4.9-6.4L5.3 21H2.2l7.2-8.3L1.8 3h6.4l4.4 5.8L17.8 3zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5z'],
   ['YouTube', 'https://www.youtube.com/@boutikwat', 'M23 7.2a3 3 0 0 0-2.1-2.1C19 4.6 12 4.6 12 4.6s-7 0-8.9.5A3 3 0 0 0 1 7.2 31 31 0 0 0 .5 12a31 31 0 0 0 .5 4.8 3 3 0 0 0 2.1 2.1c1.9.5 8.9.5 8.9.5s7 0 8.9-.5a3 3 0 0 0 2.1-2.1 31 31 0 0 0 .5-4.8 31 31 0 0 0-.5-4.8zM9.7 15.1V8.9l5.8 3.1-5.8 3.1z'],
 ];
+// One review: stars out of 5, name, date, text and the seller's answer.
+const starsOf = n => '★'.repeat(n) + '<span class="st-off">' + '★'.repeat(5 - n) + '</span>';
+function reviewHtml(r) {
+  return `<div class="review"><span class="stars" aria-label="${r.rating}/5">${starsOf(r.rating)}</span> <strong>${esc(r.buyer_name)}</strong> <span class="small muted">· ${dd(r.created_at)}</span>
+    ${r.body ? `<div class="small">${esc(r.body)}</div>` : ''}${r.reply ? `<div class="rev-reply small"><b>${t('sellerReply')}</b> ${esc(r.reply)}</div>` : ''}</div>`;
+}
+// Shop ratings on product cards: cards carry data-rs="<shop id>"; filled in once per shop, whatever page drew them.
+const RATINGS = new Map();
+let ratingsTimer = 0;
+function fillRatings() {
+  clearTimeout(ratingsTimer);
+  ratingsTimer = setTimeout(async () => {
+    const spans = [...document.querySelectorAll('[data-rs]:not([data-rsd])')]; if (!spans.length) return;
+    const need = [...new Set(spans.map(x => x.dataset.rs))].filter(id => id && !RATINGS.has(id));
+    if (need.length) { const { data } = await sb.rpc('shop_ratings', { p_ids: need.slice(0, 60) }); need.forEach(id => RATINGS.set(id, null)); for (const r of data || []) RATINGS.set(r.shop_id, r); }
+    for (const x of spans) { const r = RATINGS.get(x.dataset.rs); x.dataset.rsd = '1'; if (r) x.textContent = '★ ' + String(r.rating).replace('.', lang === 'fr' ? ',' : '.') + ' '; }
+  }, 120);
+}
+new MutationObserver(() => { if (document.querySelector('[data-rs]:not([data-rsd])')) fillRatings(); }).observe(document.getElementById('app') || document.body, { childList: true, subtree: true });
 function prodCard(p) {
   const f = isFav(p.id);
   return `<div class="pcard"><a class="pl" href="?p=${encodeURIComponent(p.id)}">${thumb(p)}
     <div class="pi"><span class="pp">${fmt(p.price)}</span><span class="pn">${esc(p.name)}</span>
-    <span class="ps">${esc(p.shop_name)}${p.verified ? ' ✓' : ''}${p.hood ? ' · ' + esc(p.hood) : ''}</span></div></a>
+    <span class="ps"><span class="prt" data-rs="${esc(p.shop_id || '')}"></span>${esc(p.shop_name)}${p.verified ? ' ✓' : ''}${p.hood ? ' · ' + esc(p.hood) : ''}</span></div></a>
     ${p.stock === 0 ? `<span class="tag">${t('soldOut')}</span>` : ''}
     <button type="button" class="favbtn" data-fav="${esc(p.id)}" aria-pressed="${f}" aria-label="${f ? t('unfav') : t('favourite')}">${IC('heart')}</button></div>`;
 }
@@ -1188,7 +1207,7 @@ async function renderProduct(id) {
           <button id="pd-buy">${t('order')}</button></div>
         <div class="subtle-row"><a target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(shareText)}">${t('shareWa')}</a><button type="button" class="linkish" id="pd-copy">${t('copyLink')}</button><button type="button" class="linkish" id="pd-report">${t('reportShop')}</button></div>
       </div></div>
-        ${(more || []).length ? `<div class="sec-head" style="margin-top:30px"><h3>${t('moreFromShop')}</h3></div><div class="pgrid">${more.map(m => prodCard({ ...m, shop_name: s.name, verified: s.verified, hood: s.hood })).join('')}</div>` : ''}
+        ${(more || []).length ? `<div class="sec-head" style="margin-top:30px"><h3>${t('moreFromShop')}</h3></div><div class="pgrid">${more.map(m => prodCard({ ...m, shop_id: s.id, shop_name: s.name, verified: s.verified, hood: s.hood })).join('')}</div>` : ''}
   </main>${footer()}`;
   const match = () => V.find(v => (v.size || null) === (sizes.length ? sel.size : null) && (v.color || null) === (colors.length ? sel.color : null));
   const stockOf = (size, color) => V.filter(v => (size == null || v.size === size) && (color == null || v.color === color)).reduce((a, v) => a + v.stock, 0);
@@ -1312,7 +1331,7 @@ async function renderAdmin() {
   if (!ADM.alerts) { const { data: al } = await sb.rpc('admin_alerts'); ADM.alerts = al || []; }
   const serious = ADM.alerts.filter(x => x.severity >= 2).length;
   const { data: anPend } = await sb.rpc('admin_classifieds', { p_status: 'pending' });
-  const tabs = [['insights', A('Insights', 'Indicateurs')], ['pilot', A('Pilot', 'Pilote')], ['alerts', A('Alerts', 'Alertes'), serious], ['review', A('To check', 'À vérifier'), o.to_review], ['adverts', A('Adverts', 'Publicités'), (anPend || []).length], ['requests', A('Plan requests', 'Demandes'), o.open_requests], ['payments', A('Payments', 'Paiements')], ['shops', A('Shops', 'Boutiques')], ['reports', A('Reports', 'Signalements'), o.hidden_shops]];
+  const tabs = [['insights', A('Insights', 'Indicateurs')], ['pilot', A('Pilot', 'Pilote')], ['alerts', A('Alerts', 'Alertes'), serious], ['review', A('To check', 'À vérifier'), o.to_review], ['adverts', A('Adverts', 'Publicités'), (anPend || []).length], ['reviews', A('Reviews', 'Avis')], ['requests', A('Plan requests', 'Demandes'), o.open_requests], ['payments', A('Payments', 'Paiements')], ['shops', A('Shops', 'Boutiques')], ['reports', A('Reports', 'Signalements'), o.hidden_shops]];
   root.innerHTML = `<section class="sel-hero"><div class="wrap">
       <div class="who"><div><span class="adm-badge">${IC('verified', 'style="width:14px;height:14px"')} Admin</span><h1 style="margin-top:6px">Boutikwat</h1></div>
         <span class="row" style="gap:10px"><button type="button" class="sun" data-install="1" style="min-height:38px;font-size:14px" ${canInstall() ? '' : 'hidden'}>${IC('plus', 'style="width:16px;height:16px"')} ${A('Install the admin app', 'Installer l’app admin')}</button>
@@ -1327,7 +1346,7 @@ async function renderAdmin() {
     <nav class="tabs"><div class="wrap" role="tablist">${tabs.map(([k, n, c]) => `<button role="tab" data-atab="${k}" aria-selected="${ADM.tab === k}">${n}${c ? ` <span class="pill sun">${c}</span>` : ''}</button>`).join('')}</div></nav>
     <main class="wrap" id="aview"><p class="muted">…</p></main>`;
   root.querySelector('nav.tabs').onclick = e => { const b = e.target.closest('[data-atab]'); if (b) { ADM.tab = b.dataset.atab; ADM.alerts = null; renderAdmin(); } };
-  await ({ insights: admInsights, pilot: admPilot, alerts: admAlerts, adverts: admAdverts, review: admReview, requests: admRequests, payments: admPayments, shops: admShops, reports: admReports })[ADM.tab]();
+  await ({ insights: admInsights, pilot: admPilot, reviews: admReviews, alerts: admAlerts, adverts: admAdverts, review: admReview, requests: admRequests, payments: admPayments, shops: admShops, reports: admReports })[ADM.tab]();
 }
 /* ---------- admin: Insights (for tracking, funders and investors) ---------- */
 const pct = (a, b) => (b ? Math.round(100 * a / b) + ' %' : '–');
@@ -1590,7 +1609,7 @@ async function renderShop(handle) {
   const [{ data: prods }, { data: stats }, { data: revs }, { data: drops }] = await Promise.all([
     sb.from('products').select('*').eq('shop_id', s.id).eq('active', true).order('created_at', { ascending: false }),
     sb.rpc('shop_public_stats', { p_shop: s.id }),
-    sb.from('reviews').select('buyer_name,rating,body,created_at').eq('shop_id', s.id).order('created_at', { ascending: false }).limit(10),
+    sb.from('reviews').select('buyer_name,rating,body,reply,created_at').eq('shop_id', s.id).eq('hidden', false).order('created_at', { ascending: false }).limit(10),
     sb.from('drops').select('*').eq('shop_id', s.id).gte('starts_at', new Date(Date.now() - 36e5).toISOString()).order('starts_at').limit(1)
   ]);
   const st = (stats && stats[0]) || {}, drop = drops && drops[0];
@@ -1598,7 +1617,7 @@ async function renderShop(handle) {
   if (pids.length) { const { data: vs } = await sb.from('product_variants').select('product_id').in('product_id', pids).eq('active', true); for (const v of vs || []) hasVar.add(v.product_id); }
   root.innerHTML = `<main class="wrap">
     <div class="shop-head"><div class="avatar">${esc(s.name[0])}</div><div><h2>${esc(s.name)}</h2>
-      <div class="row small">${s.verified ? `<span class="pill ok">${t('verified')}</span>` : ''}${effPlan(s) === 'premium' ? `<span class="pill sun">Premium</span>` : effPlan(s) === 'pro' ? `<span class="pill">Pro</span>` : ''}${st.reviews ? `<span class="stars">★ ${String(st.rating).replace('.', lang === 'fr' ? ',' : '.')} (${st.reviews})</span>` : ''}<span class="muted">${esc(s.hood)}, ${esc(s.city)}</span>${st.streak >= 7 ? `<span class="pill sun">${t('hot')}</span>` : ''}</div></div></div>
+      <div class="row small">${s.verified ? `<span class="pill ok">${t('verified')}</span>` : ''}${effPlan(s) === 'premium' ? `<span class="pill sun">Premium</span>` : effPlan(s) === 'pro' ? `<span class="pill">Pro</span>` : ''}${st.reviews ? `<a class="stars" href="#reviews" style="text-decoration:none">★ ${String(st.rating).replace('.', lang === 'fr' ? ',' : '.')} (${st.reviews})</a>` : ''}<span class="muted">${esc(s.hood)}, ${esc(s.city)}</span>${st.streak >= 7 ? `<span class="pill sun">${t('hot')}</span>` : ''}</div></div></div>
     ${drop ? `<div class="drop-strip"><span><b>${esc(drop.name)}</b> · ${new Date(drop.starts_at).toLocaleString(loc(), { weekday: 'long', hour: '2-digit', minute: '2-digit' })}</span><button class="sun" id="remind" style="min-height:38px">${t('remindMe')}</button></div>` : ''}
     <div class="grid2 shop-grid">
       <div class="pgrid" style="align-content:start">${(prods || []).map(p => `<div class="pcard"><a class="pl" href="?p=${encodeURIComponent(p.id)}">${thumb(p)}<div class="pi"><span class="pp">${fmt(p.price)}</span><span class="pn">${esc(p.name)}</span><span class="ps">${p.stock ? t('depositFrom', { d: fmt(depOf(p.price, s.deposit_percent)) }) : t('soldOut')}</span></div></a>
@@ -1606,10 +1625,18 @@ async function renderShop(handle) {
         <div style="padding:0 12px 12px">${hasVar.has(p.id) || !p.stock ? `<a class="btn${p.stock ? '' : ' ghost'}" style="width:100%;min-height:40px;font-size:14px" href="?p=${encodeURIComponent(p.id)}">${p.stock ? t('chooseSize') : t('notifyMe')}</a>` : `<button data-buy="${p.id}" style="width:100%;min-height:40px;font-size:14px">${t('order')}</button>`}</div></div>`).join('') || `<div class="empty">${t('noProductsPublic')}</div>`}</div>
       <div class="card"><h3>${t('howPay')}</h3><p class="small">${t((s.deposit_percent || 20) >= 100 ? 'howPayFull' : 'howPayText', { pct: s.deposit_percent || 20 })}</p>
         <p class="small"><a href="?t=">${t('trackLink')}</a></p>
-        <h3 style="margin-top:14px">${t('reviews')}</h3>${(revs || []).map(r => `<div class="review"><span class="stars">${'★'.repeat(r.rating)}</span> <strong>${esc(r.buyer_name)}</strong><div class="small">${esc(r.body || '')}</div></div>`).join('') || `<p class="small muted">${t('noReviews')}</p>`}
+        <h3 style="margin-top:14px" id="reviews">${t('reviews')}${st.reviews ? ` <span class="small muted">★ ${String(st.rating).replace('.', lang === 'fr' ? ',' : '.')} · ${t('reviewsN', { n: st.reviews })}</span>` : ''}</h3>${(revs || []).map(reviewHtml).join('') || `<p class="small muted">${t('noReviews')}</p>`}
+        ${st.reviews > (revs || []).length ? `<p><button type="button" class="ghost" id="all-revs" style="min-height:40px">${t('seeAllReviews', { n: st.reviews })}</button></p>` : ''}
         <p class="small muted">${t('reviewRule')}</p>
         <p class="small"><button type="button" class="linkish" id="report">${t('reportShop')}</button></p></div></div></main>${footer()}`;
   $('report').onclick = () => reportDialog(s);
+  if ($('all-revs')) $('all-revs').onclick = async () => {
+    const { data } = await sb.from('reviews').select('buyer_name,rating,body,reply,created_at').eq('shop_id', s.id).eq('hidden', false).order('created_at', { ascending: false }).limit(200);
+    const f = $('dlg-form');
+    f.innerHTML = `<div class="sheet-grab" aria-hidden="true"></div><h3>${t('reviews')} · ${esc(s.name)}</h3><p class="small muted">★ ${String(st.rating).replace('.', lang === 'fr' ? ',' : '.')} · ${t('reviewsN', { n: st.reviews })}</p>
+      <div class="rev-list">${(data || []).map(reviewHtml).join('')}</div><div class="dlg-actions"><button type="button" class="ghost" id="ar-x">${t('close')}</button></div>`;
+    f.onsubmit = e => e.preventDefault(); $('ar-x').onclick = () => $('dlg').close(); $('dlg').showModal();
+  };
   setBnav('buyer', '');
   if (drop) $('remind').onclick = async e => { e.target.disabled = true; let k = 'bayam.r.' + drop.id, done = false; try { done = !!localStorage.getItem(k); localStorage.setItem(k, '1'); } catch (x) {} if (!done) await sb.rpc('remind_drop', { p_drop: drop.id }); e.target.textContent = t('reminderSet'); };
   root.onclick = e => { const b = e.target.closest('[data-buy]'); if (b) orderDialog(s, prods.find(p => p.id === b.dataset.buy)); };
@@ -1730,7 +1757,7 @@ document.addEventListener('click', e => {
 /* ---------- what buyers see ---------- */
 // A boosted product looks like any product card, marked Sponsorisé.
 function sponsoredCard(a) {
-  const p = { id: a.product_id, name: a.name, price: a.price, photo_path: a.photo_path, shop_name: a.shop_name, verified: a.verified, hood: a.hood };
+  const p = { id: a.product_id, name: a.name, price: a.price, photo_path: a.photo_path, shop_id: a.shop_id, shop_name: a.shop_name, verified: a.verified, hood: a.hood };
   return prodCard(p).replace('<div class="pcard">', `<div class="pcard sponsored" data-ad="${esc(a.id)}">`)
     .replace('<div class="pi">', `<div class="pi"><span class="spon">${t('sponsored')}</span>`);
 }
@@ -2023,6 +2050,54 @@ function boostDialog(kind, productId, days, P) {
     $('dlg').close(); me.tab = 'ads'; waitForPayment(r.payment_id, method, null, true);
   };
   $('dlg').showModal();
+}
+
+/* ---------- reviews: the seller answers, the admin hides abusive ones ---------- */
+async function viewReviews() {
+  const v = $('view');
+  const { data, error } = await sb.from('reviews').select('id,buyer_name,rating,body,reply,hidden,hidden_reason,created_at').eq('shop_id', me.shop.id).order('created_at', { ascending: false }).limit(100);
+  const shown = (data || []).filter(r => !r.hidden), avg = shown.length ? Math.round(10 * shown.reduce((a, r) => a + r.rating, 0) / shown.length) / 10 : null;
+  v.innerHTML = `<div class="sec-head"><h2 style="margin:0">${t('reviews')}</h2>${avg != null ? `<span class="stars">★ ${String(avg).replace('.', lang === 'fr' ? ',' : '.')} · ${t('reviewsN', { n: shown.length })}</span>` : ''}</div>
+    <p class="muted" style="margin-top:0">${t('reviewsSellerText')}</p>${error ? `<p class="err">${esc(errText(error))}</p>` : ''}
+    <div class="grid2" id="rv-list">${(data || []).map(r => `<div class="card review-card${r.hidden ? ' is-hidden' : ''}">
+      ${reviewHtml({ ...r, reply: null })}
+      ${r.hidden ? `<p class="small err" style="margin:6px 0 0">${t('reviewHiddenBy')}${r.hidden_reason ? ': ' + esc(r.hidden_reason) : ''}</p>` : `
+      <form data-rid="${r.id}" style="display:grid;gap:6px;margin-top:8px"><label class="small" for="rp-${r.id}">${t('yourReply')}</label>
+        <textarea id="rp-${r.id}" maxlength="500" rows="2" placeholder="${t('replyPh')}">${esc(r.reply || '')}</textarea>
+        <div class="row" style="gap:8px"><button type="submit" style="min-height:40px">${r.reply ? t('saveReply') : t('postReply')}</button><span class="small muted" data-st></span></div></form>`}</div>`).join('')
+      || `<div class="empty" style="grid-column:1/-1">${t('noReviewsSeller')}</div>`}</div>`;
+  $('rv-list').onsubmit = async e => {
+    e.preventDefault(); const f = e.target.closest('[data-rid]'); if (!f) return;
+    const b = f.querySelector('button'), st = f.querySelector('[data-st]'); b.disabled = true;
+    const { error } = await sb.rpc('reply_review', { p_review: f.dataset.rid, p_text: f.querySelector('textarea').value });
+    b.disabled = false; st.textContent = error ? errText(error) : t('saved');
+    if (!error) b.textContent = f.querySelector('textarea').value.trim() ? t('saveReply') : t('postReply');
+  };
+}
+async function admReviews() {
+  const v = $('aview');
+  const onlyHidden = !!ADM.revHidden;
+  const { data, error } = await sb.rpc('admin_reviews', { p_only_hidden: onlyHidden });
+  v.innerHTML = `<div class="sec-head"><h2 style="margin:0">${A('Reviews', 'Avis')}</h2>
+      <label class="dchip"><input type="checkbox" id="rv-hidden" ${onlyHidden ? 'checked' : ''}><span>${A('Hidden only', 'Masqués seulement')}</span></label></div>
+    <p class="muted small">${A('Hide a review that insults, threatens, shares a phone number or is clearly fake. Hidden reviews leave the shop’s rating; the seller sees that you hid it and why.', 'Masque un avis qui insulte, menace, donne un numéro de téléphone ou est clairement faux. Un avis masqué ne compte plus dans la note ; le vendeur voit que tu l’as masqué et pourquoi.')}</p>
+    ${error ? `<p class="err">${esc(errText(error))}</p>` : ''}
+    <div class="grid2" id="adm-rv">${(data || []).map(r => `<div class="card review-card${r.hidden ? ' is-hidden' : ''}">
+      <div class="small muted"><a href="?s=${encodeURIComponent(r.shop_handle)}">${esc(r.shop_name)}</a> · ${dt(r.created_at)}</div>
+      ${reviewHtml(r)}
+      ${r.hidden ? `<p class="small err" style="margin:6px 0">${A('Hidden', 'Masqué')}${r.hidden_reason ? ': ' + esc(r.hidden_reason) : ''}</p>` : ''}
+      <div class="row" style="gap:8px;margin-top:8px">${r.hidden ? `<button class="ghost" data-show="${r.id}" style="min-height:38px">${A('Show again', 'Afficher à nouveau')}</button>` : `<button class="ghost" data-hide="${r.id}" style="min-height:38px">${A('Hide', 'Masquer')}</button>`}</div></div>`).join('')
+      || `<div class="empty" style="grid-column:1/-1">${onlyHidden ? A('No hidden reviews.', 'Aucun avis masqué.') : A('No reviews yet.', 'Pas encore d’avis.')}</div>`}</div>`;
+  $('rv-hidden').onchange = () => { ADM.revHidden = $('rv-hidden').checked; admReviews(); };
+  $('adm-rv').onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.hide) {
+      const why = await promptBox(A('Hide this review? Give a short reason the seller will see.', 'Masquer cet avis ? Donne une raison courte que le vendeur verra.'), A('Insult or abuse', 'Insulte ou propos abusifs'));
+      if (why === null) return;
+      await admAct('admin_hide_review', { p_review: b.dataset.hide, p_hidden: true, p_reason: why });
+    }
+    if (b.dataset.show) await admAct('admin_hide_review', { p_review: b.dataset.show, p_hidden: false });
+  };
 }
 
 /* ---------- admin: Pilot scorecard ---------- */
