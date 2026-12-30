@@ -2089,7 +2089,7 @@ async function admAdverts() {
   const [{ data: pend }, { data: ads }] = await Promise.all([sb.rpc('admin_classifieds', { p_status: 'pending' }), sb.rpc('admin_ads')]);
   const now = new Date();
   const flag = c => (c.flags || []).length ? `<div class="small err">${A('Flagged words', 'Mots repérés')}: ${c.flags.map(x => esc(x.split(':')[0])).join(', ')}</div>` : '';
-  v.innerHTML = `<h2>${A('Annonces to check', 'Annonces à vérifier')} <span class="pill sun">${(pend || []).length}</span></h2>
+  v.innerHTML = `<h2>${A('Classifieds to check', 'Annonces à vérifier')} <span class="pill sun">${(pend || []).length}</span></h2>
     <p class="muted small">${A('Nothing goes live until you approve it. Reject scams, banned items and anything misleading.', 'Rien n’est publié avant ton accord. Refuse les arnaques, les produits interdits et ce qui est trompeur.')}</p>
     <div class="grid3" style="grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr))" id="adm-an">${(pend || []).map(r => { const c = r.c; return `<div class="card ocard">
       <div class="oh">${anThumb(c)}<div><strong>${esc(c.title)}</strong><div class="small muted">${AD_CAT_EMOJI[c.category]} ${t('ac_' + c.category)} · ${anPrice(c)} · ${esc(c.city)}</div></div></div>
@@ -2098,7 +2098,7 @@ async function admAdverts() {
       <div class="small muted">${esc(r.owner_email || '')} · ${esc(c.phone)} · ${dt(c.created_at)}${r.reports ? ` · <b class="err">${r.reports} ${A('reports', 'signalements')}</b>` : ''}${c.review_note === 'reported' ? ` · ${A('back after reports', 'revenue après signalements')}` : ''}</div>
       ${flag(c)}
       <div class="acts2"><button class="ok" data-an-ok="${c.id}">${A('Approve', 'Approuver')}</button><button class="ghost" data-an-no="${c.id}">${A('Reject', 'Refuser')}</button>
-        <a class="btn wa" style="flex:0 0 46px;padding:0" target="_blank" rel="noopener" aria-label="WhatsApp" href="${esc(waLink(c.phone, A(`Hello, about your annonce "${c.title}" on Boutikwat:`, `Bonjour, à propos de ton annonce « ${c.title} » sur Boutikwat :`)))}">${WA_IC}</a></div></div>`; }).join('') || `<div class="empty">${A('Nothing to check.', 'Rien à vérifier.')}</div>`}</div>
+        <a class="btn wa" style="flex:0 0 46px;padding:0" target="_blank" rel="noopener" aria-label="WhatsApp" href="${esc(waLink(c.phone, A(`Hello, about your listing "${c.title}" on Boutikwat:`, `Bonjour, à propos de ton annonce « ${c.title} » sur Boutikwat :`)))}">${WA_IC}</a></div></div>`; }).join('') || `<div class="empty">${A('Nothing to check.', 'Rien à vérifier.')}</div>`}</div>
 
     <div class="sec-head" style="margin-top:28px"><h2 style="margin:0">${A('Adverts', 'Publicités')}</h2><button type="button" id="ad-new">${IC('plus', 'style="width:16px;height:16px"')} ${A('New banner or promo', 'Nouvelle bannière ou promo')}</button></div>
     <div class="card" style="overflow-x:auto"><table class="ins-table"><thead><tr><th>${A('Advert', 'Publicité')}</th><th>${A('Dates', 'Dates')}</th><th>${A('Paid', 'Payé')}</th><th>${t('views')}</th><th>${t('taps')}</th><th></th></tr></thead><tbody id="adm-ads">
@@ -2118,7 +2118,7 @@ async function admAdverts() {
     if (b.id === 'ad-new') return adFormDialog();
     if (b.dataset.anOk) return admAct('admin_set_classified', { p_id: b.dataset.anOk, p_status: 'live' });
     if (b.dataset.anNo) {
-      const note = await promptBox(A('Reject this annonce? Give a short reason the poster will see.', 'Refuser cette annonce ? Donne une raison courte que l’auteur verra.'), A('Not allowed on Boutikwat', 'Non autorisé sur Boutikwat'));
+      const note = await promptBox(A('Reject this listing? Give a short reason the poster will see.', 'Refuser cette annonce ? Donne une raison courte que l’auteur verra.'), A('Not allowed on Boutikwat', 'Non autorisé sur Boutikwat'));
       if (note !== null) admAct('admin_set_classified', { p_id: b.dataset.anNo, p_status: 'rejected', p_note: note });
       return;
     }

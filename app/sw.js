@@ -1,7 +1,7 @@
 /* Boutikwat service worker: lets the app be installed and open fast on slow networks.
    Pages: network first, the saved copy when offline. App files: saved copy first, refreshed in the background.
    Shop data, orders and payments always come from the network (they are never saved here). */
-const CACHE = 'boutikwat-20261229b';
+const CACHE = 'boutikwat-20261230a';
 const CORE = ['./', 'index.html', 'styles.css', 'app.js', 'i18n.js', 'legal.js', 'config.js', 'qrcode.js', 'favicon.svg', 'logo-white.svg', 'logo-mark-white.svg', 'icon-192.png', 'manifest.webmanifest', 'admin.webmanifest', 'admin-icon-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).catch(() => {}).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
