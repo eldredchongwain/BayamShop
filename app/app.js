@@ -258,7 +258,9 @@ async function load(what) {
   if (what.includes('drops')) { const { data } = await sb.from('drops').select('*').eq('shop_id', id).gte('starts_at', new Date(Date.now() - 36e5).toISOString()).order('starts_at'); me.drops = data || []; }
   if (what.includes('stats')) { const { data } = await sb.rpc('my_stats'); me.stats = (data && data[0]) || { week_sales: 0, open_orders: 0, streak: 0, delivered_days: [] }; }
 }
+let sellerDayTouched = '';
 async function renderDashboard() {
+  { const d = new Date().toDateString(); if (sellerDayTouched !== d) { sellerDayTouched = d; sb.rpc('touch_seller_day').then(() => {}, () => {}); } }
   await load(['products','orders','drops','stats']);
   const s = me.shop, st = me.stats;
   root.innerHTML = `<section class="sel-hero"><div class="wrap">
@@ -1304,7 +1306,7 @@ async function renderAdmin() {
   if (!ADM.alerts) { const { data: al } = await sb.rpc('admin_alerts'); ADM.alerts = al || []; }
   const serious = ADM.alerts.filter(x => x.severity >= 2).length;
   const { data: anPend } = await sb.rpc('admin_classifieds', { p_status: 'pending' });
-  const tabs = [['insights', A('Insights', 'Indicateurs')], ['alerts', A('Alerts', 'Alertes'), serious], ['review', A('To check', 'À vérifier'), o.to_review], ['adverts', A('Adverts', 'Publicités'), (anPend || []).length], ['requests', A('Plan requests', 'Demandes'), o.open_requests], ['payments', A('Payments', 'Paiements')], ['shops', A('Shops', 'Boutiques')], ['reports', A('Reports', 'Signalements'), o.hidden_shops]];
+  const tabs = [['insights', A('Insights', 'Indicateurs')], ['pilot', A('Pilot', 'Pilote')], ['alerts', A('Alerts', 'Alertes'), serious], ['review', A('To check', 'À vérifier'), o.to_review], ['adverts', A('Adverts', 'Publicités'), (anPend || []).length], ['requests', A('Plan requests', 'Demandes'), o.open_requests], ['payments', A('Payments', 'Paiements')], ['shops', A('Shops', 'Boutiques')], ['reports', A('Reports', 'Signalements'), o.hidden_shops]];
   root.innerHTML = `<section class="sel-hero"><div class="wrap">
       <div class="who"><div><span class="adm-badge">${IC('verified', 'style="width:14px;height:14px"')} Admin</span><h1 style="margin-top:6px">Boutikwat</h1></div>
         <span class="row" style="gap:10px"><button type="button" class="sun" data-install="1" style="min-height:38px;font-size:14px" ${canInstall() ? '' : 'hidden'}>${IC('plus', 'style="width:16px;height:16px"')} ${A('Install the admin app', 'Installer l’app admin')}</button>
@@ -1319,7 +1321,7 @@ async function renderAdmin() {
     <nav class="tabs"><div class="wrap" role="tablist">${tabs.map(([k, n, c]) => `<button role="tab" data-atab="${k}" aria-selected="${ADM.tab === k}">${n}${c ? ` <span class="pill sun">${c}</span>` : ''}</button>`).join('')}</div></nav>
     <main class="wrap" id="aview"><p class="muted">…</p></main>`;
   root.querySelector('nav.tabs').onclick = e => { const b = e.target.closest('[data-atab]'); if (b) { ADM.tab = b.dataset.atab; ADM.alerts = null; renderAdmin(); } };
-  await ({ insights: admInsights, alerts: admAlerts, adverts: admAdverts, review: admReview, requests: admRequests, payments: admPayments, shops: admShops, reports: admReports })[ADM.tab]();
+  await ({ insights: admInsights, pilot: admPilot, alerts: admAlerts, adverts: admAdverts, review: admReview, requests: admRequests, payments: admPayments, shops: admShops, reports: admReports })[ADM.tab]();
 }
 /* ---------- admin: Insights (for tracking, funders and investors) ---------- */
 const pct = (a, b) => (b ? Math.round(100 * a / b) + ' %' : '–');
@@ -2015,6 +2017,70 @@ function boostDialog(kind, productId, days, P) {
     $('dlg').close(); me.tab = 'ads'; waitForPayment(r.payment_id, method, null, true);
   };
   $('dlg').showModal();
+}
+
+/* ---------- admin: Pilot scorecard ---------- */
+// The four numbers that show whether the pilot works. Targets are suggested starting points, not rules.
+const PILOT_TARGETS = { retention: 60, perSeller: 3, repeat: 25, paying: 25 };
+async function admPilot() {
+  const v = $('aview');
+  let start = ''; try { start = localStorage.getItem('bayam.pilotStart') || ''; } catch (e) {}
+  v.innerHTML = `<p class="muted">${A('Loading…', 'Chargement…')}</p>`;
+  const { data: P, error } = await sb.rpc('admin_pilot', { p_start: start || null });
+  if (error || !P) { v.innerHTML = `<p class="err">${esc(errText(error))}</p>`; return; }
+  const pct = x => (x == null ? '–' : x + ' %');
+  // status: 'ok' on or above target, 'near' at 70 % of it or more, 'low' below, 'wait' when there is too little data to judge
+  const judge = (val, target, enough) => (!enough || val == null ? 'wait' : val >= target ? 'ok' : val >= target * 0.7 ? 'near' : 'low');
+  const stLabel = { ok: A('On track', 'Sur la bonne voie'), near: A('Close', 'Presque'), low: A('Below target', 'Sous l’objectif'), wait: A('Not enough data yet', 'Pas encore assez de données') };
+  const cards = [
+    { k: 'retention', title: A('Sellers still active after 4 weeks', 'Vendeurs encore actifs après 4 semaines'), val: P.retention.pct, show: pct(P.retention.pct),
+      sub: A(`${P.retention.kept} of ${P.retention.eligible} sellers who joined 4+ weeks ago were active in the last 7 days`, `${P.retention.kept} sur ${P.retention.eligible} vendeurs inscrits depuis 4 semaines ou plus ont été actifs ces 7 derniers jours`),
+      target: PILOT_TARGETS.retention + ' %', enough: P.retention.eligible >= 3 },
+    { k: 'perSeller', title: A('Orders per active seller, last 7 days', 'Commandes par vendeur actif, 7 derniers jours'), val: P.orders_per_active_seller_7d, show: P.orders_per_active_seller_7d == null ? '–' : String(P.orders_per_active_seller_7d).replace('.', lang === 'fr' ? ',' : '.'),
+      sub: A(`${P.orders_7d} orders (${P.delivered_7d} delivered) from ${P.active_7d} active sellers`, `${P.orders_7d} commandes (${P.delivered_7d} livrées) pour ${P.active_7d} vendeurs actifs`),
+      target: PILOT_TARGETS.perSeller + A(' a week', ' par semaine'), enough: P.active_7d >= 3 },
+    { k: 'repeat', title: A('Buyers who ordered again', 'Clients qui ont recommandé'), val: P.repeat_pct, show: pct(P.repeat_pct),
+      sub: A(`${P.repeat_buyers} of ${P.buyers} buyers ordered 2 times or more`, `${P.repeat_buyers} sur ${P.buyers} clients ont commandé 2 fois ou plus`),
+      target: PILOT_TARGETS.repeat + ' %', enough: P.buyers >= 10 },
+    { k: 'paying', title: A('Sellers who paid for a plan or boost', 'Vendeurs qui ont payé une formule ou une mise en avant'), val: P.paying_pct, show: pct(P.paying_pct),
+      sub: A(`${P.paying_sellers} of ${P.sellers} sellers · ${fmt(P.revenue)} received (plans ${fmt(P.revenue_plans)}, boosts ${fmt(P.revenue_boosts)})`, `${P.paying_sellers} sur ${P.sellers} vendeurs · ${fmt(P.revenue)} reçus (formules ${fmt(P.revenue_plans)}, mises en avant ${fmt(P.revenue_boosts)})`),
+      target: PILOT_TARGETS.paying + ' %', enough: P.sellers >= 4 },
+  ];
+  const noon = d => d + 'T12:00:00';   // date-only values: show the same day in every time zone
+  const weeks = (P.weeks || []).map(w => ({ ...w, start: noon(w.from) }));
+  const recent = weeks.slice(-12);
+  v.innerHTML = `<div class="row" style="justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap">
+      <div><h2 style="margin:0">${A('Pilot scorecard', 'Tableau de bord du pilote')}</h2>
+        <p class="muted small" style="margin:4px 0 0">${A(`Day ${P.days} of the pilot, since ${dd(noon(P.start))}. Test shops are left out.`, `Jour ${P.days} du pilote, depuis le ${dd(noon(P.start))}. Les boutiques de test ne comptent pas.`)}</p></div>
+      <div class="row" style="gap:8px;align-items:flex-end"><label class="small" style="display:grid;gap:2px">${A('Pilot start', 'Début du pilote')}<input type="date" id="pl-start" value="${esc(start || P.start)}" style="min-height:40px"></label>
+        <button class="ghost" id="pl-csv">${A('Download CSV', 'Télécharger CSV')}</button><button class="ghost" id="pl-print">${A('Print / PDF', 'Imprimer / PDF')}</button></div></div>
+    <div class="pilot-cards">${cards.map(c => { const st = judge(c.val, c.k === 'perSeller' ? PILOT_TARGETS.perSeller : PILOT_TARGETS[c.k], c.enough);
+      return `<div class="pilot-card ${st}"><span class="pl-st">${stLabel[st]}</span><span class="pl-title">${c.title}</span><b>${c.show}</b>
+        <small>${c.sub}</small><small class="pl-target">${A('Suggested target', 'Objectif suggéré')}: ${c.target}</small></div>`; }).join('')}</div>
+    ${recent.length > 1 ? `<div class="ins-charts">
+      <div class="card ins-chart"><h4>${A('Orders per week', 'Commandes par semaine')}</h4>${barChart(recent, 'orders')}</div>
+      <div class="card ins-chart"><h4>${A('Active sellers and buyers per week', 'Vendeurs actifs et clients par semaine')}</h4><p class="small muted"><span style="color:#e9482c">■</span> ${A('active sellers', 'vendeurs actifs')} · <span>■</span> ${A('buyers', 'clients')}</p>${barChart(recent, null, { lines: ['active', 'buyers'] })}</div></div>` : ''}
+    <div class="card" style="overflow-x:auto;margin-top:14px"><table class="ins-table"><thead><tr><th>${A('Week', 'Semaine')}</th><th>${A('Sellers', 'Vendeurs')}</th><th>${A('Active', 'Actifs')}</th><th>${A('Orders', 'Commandes')}</th><th>${A('Buyers', 'Clients')}</th><th>${A('Returning', 'Qui reviennent')}</th><th>${A('Received', 'Reçu')}</th></tr></thead><tbody>
+      ${weeks.slice().reverse().map(w => `<tr><td>${w.week} <span class="small muted">· ${dd(noon(w.from))}${w.to !== w.from ? '–' + dd(noon(w.to)) : ''}</span></td><td>${w.sellers}</td><td>${w.active}</td><td>${w.orders}</td><td>${w.buyers}</td><td>${w.returning}</td><td>${w.revenue ? fmt(w.revenue) : '–'}</td></tr>`).join('')}
+    </tbody></table></div>
+    <details class="small muted" style="margin-top:12px"><summary style="cursor:pointer">${A('How these are counted', 'Comment c’est calculé')}</summary>
+      <ul style="margin:8px 0 0;padding-left:18px">
+        <li>${A('A seller is active on a day if they open their dashboard, get or deliver an order, or add a product.', 'Un vendeur est actif un jour s’il ouvre son tableau de bord, reçoit ou livre une commande, ou ajoute un produit.')}</li>
+        <li>${A('Cancelled orders are left out. A buyer is recognised by phone number, however it was typed.', 'Les commandes annulées ne comptent pas. Un client est reconnu par son numéro, quelle que soit la façon de l’écrire.')}</li>
+        <li>${A('“Returning” buyers ordered that week and had already ordered in an earlier week.', 'Les clients « qui reviennent » ont commandé cette semaine et avaient déjà commandé une semaine précédente.')}</li>
+        <li>${A('Targets are suggested starting points for an 8-seller pilot; judge the trend over 6 to 8 weeks rather than a single week.', 'Les objectifs sont des points de départ suggérés pour un pilote de 8 vendeurs ; regarde l’évolution sur 6 à 8 semaines plutôt qu’une seule semaine.')}</li>
+        <li>${A('Dashboard visits are recorded from 30 December 2026; before that, activity comes from orders and products only.', 'Les visites du tableau de bord sont enregistrées depuis le 30 décembre 2026 ; avant, l’activité vient seulement des commandes et des produits.')}</li></ul></details>`;
+  $('pl-start').onchange = () => { try { localStorage.setItem('bayam.pilotStart', $('pl-start').value); } catch (e) {} admPilot(); };
+  $('pl-print').onclick = () => window.print();
+  $('pl-csv').onclick = () => {
+    const q = x => '"' + String(x ?? '').replace(/"/g, '""') + '"';
+    const rows = [[A('Measure', 'Mesure'), A('Value', 'Valeur'), A('Suggested target', 'Objectif suggéré'), A('Details', 'Détails')],
+      ...cards.map(c => [c.title, c.show, c.target, c.sub]), [],
+      [A('Week', 'Semaine'), A('From', 'Du'), A('To', 'Au'), A('Sellers', 'Vendeurs'), A('Active', 'Actifs'), A('Orders', 'Commandes'), A('Buyers', 'Clients'), A('Returning', 'Qui reviennent'), A('Received (FCFA)', 'Reçu (FCFA)')],
+      ...weeks.map(w => [w.week, w.from, w.to, w.sellers, w.active, w.orders, w.buyers, w.returning, w.revenue])];
+    const blob = new Blob(['\ufeff' + rows.map(r => r.map(q).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `boutikwat-pilot-${P.today}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
 }
 
 /* ---------- admin: Adverts tab ---------- */
