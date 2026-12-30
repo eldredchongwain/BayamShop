@@ -179,7 +179,7 @@ Cloudflare lets browsers keep `.js`, `.css` and image files for 4 hours. When yo
 
 ## Social accounts
 
-Footer links and the Organization data in `index.html` point to facebook.com/boutikwat, x.com/boutikwat and youtube.com/@boutikwat (`SOCIALS` in app.js).
+Footer links and the Organization data in `index.html` point to facebook.com/boutikwat, instagram.com/boutikwat, x.com/boutikwat and youtube.com/@boutikwat (`SOCIALS` in app.js).
 
 ## Payment switches and live/test safety
 
