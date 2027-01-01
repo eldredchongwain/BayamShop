@@ -12,6 +12,7 @@ globalThis.fetch = async (url, init = {}) => {
   if (url.includes('/rest/v1/rpc/end_card_plan')) return J('s9');
   if (url.includes('/rest/v1/shops?stripe_subscription_id=eq.')) return new Response(null, { status: 204 });
   if (url === 'https://api.stripe.com/v1/subscriptions/sub_9' && m === 'DELETE') return J({ id: 'sub_9', status: 'canceled' });
+  if (url.includes('/rest/v1/rpc/refund_order_payment')) return J(null);
   return J({ err: 'unmocked ' + url }, 500);
 };
 const send = async (ev) => { const b = JSON.stringify(ev), t = Math.floor(Date.now() / 1000);

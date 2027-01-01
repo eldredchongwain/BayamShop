@@ -21,6 +21,7 @@ const effPlan = s => s && ['pro', 'premium'].includes(s.plan) && (!s.plan_until 
 const planName = p => p === 'premium' ? 'Premium' : p === 'pro' ? 'Pro' : t('free');
 const isPaid = () => effPlan(me.shop) !== 'free';
 const PAY = {mtn_momo:'MTN MoMo', orange_money:'Orange Money'};
+Object.defineProperty(PAY, 'card', { get: () => (lang === 'fr' ? 'Carte' : 'Card'), enumerable: true });
 
 /* ---------- language ---------- */
 let lang = 'fr';
@@ -45,7 +46,7 @@ $('l-en').onclick = () => setLang('en');
 
 function errText(e) {
   const m = (e && (e.message || e.error_description || e.code)) || String(e);
-  for (const k of ['pro_plan_limit','drop_limit','pick_variant','need_recipient','bad_recipient','order_limit','free_plan_limit','sold_out','product_unavailable','bad_phone','order_not_found','not_delivered','bad_transition'])
+  for (const k of ['protected_wait','too_late','reason_needed','ref_needed','pro_plan_limit','drop_limit','pick_variant','need_recipient','bad_recipient','order_limit','free_plan_limit','sold_out','product_unavailable','bad_phone','order_not_found','not_delivered','bad_transition'])
     if (m.includes(k)) return t('e_' + k);
   if (e && e.code === '23505') return t('e_taken');
   if (m.includes('shops_phone_cm')) return t('e_phone_cm');
@@ -304,7 +305,7 @@ function viewToday() {
   const waiting = Object.values(me.waiting || {}).reduce((a, x) => a + x.length, 0);
   const low = me.products.filter(p => p.stock > 0 && p.stock <= 2 && !(me.variants[p.id] || []).length);
   const open = O.filter(o => !['delivered', 'cancelled'].includes(o.status)).slice(0, 4);
-  const act = o => ({ deposit_pending: ['ok', 'data-st="deposit_paid"', t('depReceived')], deposit_paid: ['', 'data-st="packed"', t('markPacked')],
+  const act = o => (o.pay_mode === 'protected' && o.status === 'deposit_pending') ? null : ({ deposit_pending: ['ok', 'data-st="deposit_paid"', t('depReceived')], deposit_paid: ['', 'data-st="packed"', t('markPacked')],
     packed: ['sun', 'data-rider="1"', t('bookRider')], rider_booked: ['', 'data-st="delivered"', t('markDelivered')] })[o.status];
   const tile = (n, label, cls, go) => `<button type="button" class="${n ? cls : ''}" data-go="${go}"><b>${n}</b><span>${label}</span></button>`;
   v.innerHTML = `<div class="sec-head"><h2>${t('needsYou')}</h2></div>
@@ -313,7 +314,7 @@ function viewToday() {
     <div class="grid2">${open.map(o => { const a = act(o), pr = me.products.find(x => x.id === o.product_id) || { id: o.id, name: o.product_name };
       return `<div class="card ocard"><div class="oh">${thumb(pr)}<div><strong>${esc(o.product_name)}</strong>${o.variant_label ? ` <span class="pill">${esc(o.variant_label)}</span>` : ''}
         <div class="small muted">${esc(o.buyer_name)} · ${esc(o.hood)} · ${new Date(o.created_at).toLocaleString(loc(), { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' })}</div></div></div>
-        <div class="row small" style="justify-content:space-between"><span class="pill ${o.status === 'deposit_pending' ? 'sun' : ''}">${t('s_' + o.status)}</span><span>${t('depShort')} <b>${fmt(o.deposit)}</b> · ${PAY[o.pay_method]}</span></div>
+        <div class="row small" style="justify-content:space-between"><span class="pill ${o.status === 'deposit_pending' ? 'sun' : ''}">${t('s_' + o.status)}</span><span>${o.pay_mode === 'protected' ? `${IC('verified', 'style="width:13px;height:13px"')} ${o.escrow_status === 'awaiting_payment' ? A('Buyer paying', 'Client en train de payer') : A('Paid via Boutikwat', 'Payé via Boutikwat')} <b>${fmt(o.price - o.discount)}</b>` : `${t('depShort')} <b>${fmt(o.deposit)}</b> · ${PAY[o.pay_method]}`}</span></div>
         <div class="acts2">${a ? `<button class="${a[0]}" ${a[1].replace('"1"', `"${o.id}"`)} data-id="${o.id}">${a[2]}</button>` : ''}<a class="btn wa" style="flex:0 0 46px;padding:0" target="_blank" rel="noopener" aria-label="${t('msgBuyer')}" title="${t('msgBuyer')}" href="${esc(waLink(o.buyer_phone, t('waBuyer', { name: o.buyer_name, product: o.product_name, link: trackLink(o.tracking_code) })))}">${WA_IC}</a></div></div>`; }).join('')
       || `<div class="empty" style="grid-column:1/-1">${t('noOpenOrders')}<br><button type="button" class="sun" data-share="1" style="margin-top:12px">${WA_IC} ${t('shareShopWa')}</button></div>`}</div>
     ${low.length ? `<div class="sec-head"><h3>${t('lowStock')}</h3></div><div class="card"><div class="lb">${low.map(p => `<div class="row" style="justify-content:space-between"><span>${esc(p.name)}</span><span class="pill sun">${t('leftN', { n: p.stock })}</span></div>`).join('')}</div></div>` : ''}
@@ -578,20 +579,21 @@ function viewOrders() {
   const v = $('view');
   const stepOf = o => STATUS.indexOf(o.status);
   const next = o => ({
-    deposit_pending: `<button class="ok" data-st="deposit_paid" data-id="${o.id}">${t('depReceived')}</button><button class="ghost" data-st="cancelled" data-id="${o.id}">${t('cancel')}</button>`,
+    deposit_pending: o.pay_mode === 'protected' ? `<span class="small muted">${sellerEscrow(o)}</span><button class="ghost" data-st="cancelled" data-id="${o.id}">${t('cancel')}</button>` : `<button class="ok" data-st="deposit_paid" data-id="${o.id}">${t('depReceived')}</button><button class="ghost" data-st="cancelled" data-id="${o.id}">${t('cancel')}</button>`,
     deposit_paid: `<button data-st="packed" data-id="${o.id}">${t('markPacked')}</button><button class="ghost" data-st="cancelled" data-id="${o.id}">${t('cancel')}</button>`,
     packed: `<button class="sun" data-rider="${o.id}">${t('bookRider')}</button>`,
     rider_booked: `<button data-st="delivered" data-id="${o.id}">${t('markDelivered')}</button>`,
     delivered: `<span class="pill ok">${t('s_delivered')}</span>`,
-    cancelled: `<span class="pill">${t('cr_' + (o.cancel_reason || 'seller'))}</span>${o.cancel_reason === 'expired' ? `<button class="ghost" data-st="deposit_paid" data-id="${o.id}">${t('revive')}</button>` : ''}`
+    cancelled: `<span class="pill">${t('cr_' + (o.cancel_reason || 'seller'))}</span>${o.cancel_reason === 'expired' && o.pay_mode !== 'protected' ? `<button class="ghost" data-st="deposit_paid" data-id="${o.id}">${t('revive')}</button>` : ''}`
   })[o.status];
   const canBlock = o => ['deposit_pending','deposit_paid','packed'].includes(o.status);
   v.innerHTML = `<div class="row" style="justify-content:space-between"><div><h2>${t('tab_orders')}</h2><p class="muted small">${t('ordersText')}</p></div><button class="ghost" id="o-refresh">${t('refresh')}</button></div>
     <div class="grid3" style="grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr))">${me.orders.map(o => `<div class="card order">
       <div class="top"><div><strong>${esc(o.product_name)}</strong>${o.variant_label ? ` <span class="pill">${esc(o.variant_label)}</span>` : ''}<div class="small muted">${esc(o.buyer_name)}${isCmMobile(o.buyer_phone) ? '' : ' (' + t('abroad') + ')'} · ${esc(o.hood)} · <code>${esc(o.tracking_code)}</code></div>${o.recipient_name ? `<div class="small">${t('deliverTo')} <strong>${esc(o.recipient_name)}</strong>, <a href="${esc(waLink(o.recipient_phone, t('waRecipient', { name: o.recipient_name, buyer: o.buyer_name, product: o.product_name })))}" target="_blank" rel="noopener">+237 ${esc(o.recipient_phone)}</a></div>` : ''}</div><span class="pill ${o.status === 'delivered' ? 'ok' : ''}">${t('s_' + o.status)}</span></div>
       ${o.status !== 'cancelled' ? `<div class="steps">${STATUS.map((_, i) => `<div class="${i <= stepOf(o) ? 'done' : ''}"></div>`).join('')}</div>` : ''}
-      <div class="small">${t('orderMoney', { dep: fmt(o.deposit), pay: PAY[o.pay_method], bal: fmt(o.price - o.discount - o.deposit) })}${o.discount ? ' · ' + t('discount') + ' ' + fmt(o.discount) : ''}${o.rider_name ? ' · ' + t('rider') + ' ' + esc(o.rider_name) : ''}</div>
-      ${o.status === 'deposit_pending' ? `<div class="small muted">${t('expiresAt', { time: new Date(new Date(o.created_at).getTime() + 4 * 36e5).toLocaleTimeString(loc(), { hour: '2-digit', minute: '2-digit' }) })}</div>` : ''}
+      ${o.pay_mode === 'protected' && o.escrow_status && o.escrow_status !== 'awaiting_payment' ? `<div class="prot-line"><span class="pill ${['released', 'paid_out'].includes(o.escrow_status) ? 'ok' : o.escrow_status === 'held' ? '' : 'sun'}">${IC('verified', 'style="width:13px;height:13px"')} Boutikwat</span> ${sellerEscrow(o)}</div>` : ''}
+      <div class="small">${o.pay_mode === 'protected' ? A('Price', 'Prix') + ' ' + fmt(o.price - o.discount) + ' · ' + PAY[o.pay_method] : t('orderMoney', { dep: fmt(o.deposit), pay: PAY[o.pay_method], bal: fmt(o.price - o.discount - o.deposit) })}${o.discount ? ' · ' + t('discount') + ' ' + fmt(o.discount) : ''}${o.rider_name ? ' · ' + t('rider') + ' ' + esc(o.rider_name) : ''}</div>
+      ${o.status === 'deposit_pending' ? `<div class="small muted">${o.pay_mode === 'protected' ? A(`Cancels automatically at ${new Date(new Date(o.created_at).getTime() + 4 * 36e5).toLocaleTimeString(loc(), { hour: '2-digit', minute: '2-digit' })} if the buyer hasn’t paid`, `Annulée automatiquement à ${new Date(new Date(o.created_at).getTime() + 4 * 36e5).toLocaleTimeString(loc(), { hour: '2-digit', minute: '2-digit' })} si le client n’a pas payé`) : t('expiresAt', { time: new Date(new Date(o.created_at).getTime() + 4 * 36e5).toLocaleTimeString(loc(), { hour: '2-digit', minute: '2-digit' }) })}</div>` : ''}
       <div class="small muted">${new Date(o.created_at).toLocaleString(loc(), { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>
       <div class="row">${next(o)}${canBlock(o) ? `<button class="ghost" data-block="${o.id}" style="min-height:36px;font-size:13px">${t('block')}</button>` : ''}<a class="small" target="_blank" rel="noopener" href="${esc(waLink(o.buyer_phone, t('waBuyer', { name: o.buyer_name, product: o.product_name, link: trackLink(o.tracking_code) })))}">${t('msgBuyer')}</a></div>
     </div>`).join('') || `<div class="empty">${t('noOrders')}</div>`}</div>`;
@@ -1332,7 +1334,9 @@ async function renderAdmin() {
   if (!ADM.alerts) { const { data: al } = await sb.rpc('admin_alerts'); ADM.alerts = al || []; }
   const serious = ADM.alerts.filter(x => x.severity >= 2).length;
   const { data: anPend } = await sb.rpc('admin_classifieds', { p_status: 'pending' });
-  const tabs = [['insights', A('Insights', 'Indicateurs')], ['pilot', A('Pilot', 'Pilote')], ['alerts', A('Alerts', 'Alertes'), serious], ['review', A('To check', 'À vérifier'), o.to_review], ['adverts', A('Adverts', 'Publicités'), (anPend || []).length], ['reviews', A('Reviews', 'Avis')], ['requests', A('Plan requests', 'Demandes'), o.open_requests], ['payments', A('Payments', 'Paiements')], ['shops', A('Shops', 'Boutiques')], ['reports', A('Reports', 'Signalements'), o.hidden_shops]];
+  const { data: heldOpen } = await sb.rpc('admin_held_orders', { p_filter: 'open' });
+  const heldTodo = (heldOpen || []).filter(r => r.escrow_status !== 'held').length;
+  const tabs = [['insights', A('Insights', 'Indicateurs')], ['pilot', A('Pilot', 'Pilote')], ['alerts', A('Alerts', 'Alertes'), serious], ['review', A('To check', 'À vérifier'), o.to_review], ['adverts', A('Adverts', 'Publicités'), (anPend || []).length], ['reviews', A('Reviews', 'Avis')], ['requests', A('Plan requests', 'Demandes'), o.open_requests], ['payments', A('Payments', 'Paiements')], ['held', A('Held money', 'Fonds retenus'), heldTodo], ['shops', A('Shops', 'Boutiques')], ['reports', A('Reports', 'Signalements'), o.hidden_shops]];
   root.innerHTML = `<section class="sel-hero"><div class="wrap">
       <div class="who"><div><span class="adm-badge">${IC('verified', 'style="width:14px;height:14px"')} Admin</span><h1 style="margin-top:6px">Boutikwat</h1></div>
         <span class="row" style="gap:10px"><button type="button" class="sun" data-install="1" style="min-height:38px;font-size:14px" ${canInstall() ? '' : 'hidden'}>${IC('plus', 'style="width:16px;height:16px"')} ${A('Install the admin app', 'Installer l’app admin')}</button>
@@ -1347,7 +1351,7 @@ async function renderAdmin() {
     <nav class="tabs"><div class="wrap" role="tablist">${tabs.map(([k, n, c]) => `<button role="tab" data-atab="${k}" aria-selected="${ADM.tab === k}">${n}${c ? ` <span class="pill sun">${c}</span>` : ''}</button>`).join('')}</div></nav>
     <main class="wrap" id="aview"><p class="muted">…</p></main>`;
   root.querySelector('nav.tabs').onclick = e => { const b = e.target.closest('[data-atab]'); if (b) { ADM.tab = b.dataset.atab; ADM.alerts = null; renderAdmin(); } };
-  await ({ insights: admInsights, pilot: admPilot, reviews: admReviews, alerts: admAlerts, adverts: admAdverts, review: admReview, requests: admRequests, payments: admPayments, shops: admShops, reports: admReports })[ADM.tab]();
+  await ({ insights: admInsights, pilot: admPilot, reviews: admReviews, alerts: admAlerts, adverts: admAdverts, review: admReview, requests: admRequests, payments: admPayments, held: admHeld, shops: admShops, reports: admReports })[ADM.tab]();
 }
 /* ---------- admin: Insights (for tracking, funders and investors) ---------- */
 const pct = (a, b) => (b ? Math.round(100 * a / b) + ' %' : '–');
@@ -1519,7 +1523,8 @@ async function admPayments() {
     const name = { stripe: 'Stripe', flutterwave: 'Flutterwave', notchpay: 'Notch Pay' }[prov] || prov;
     return `${name} · ${mode === 'live' ? A('live', 'réel') : A('test mode', 'mode test')}${k !== 'card' && cfg?.mobile_soon ? ' · ' + A('hidden from sellers until it is live (cards are live)', 'caché aux vendeurs tant qu’il n’est pas en réel (la carte est en réel)') : ''}`; };
   const names = { mtn: 'MTN MoMo', orange: 'Orange Money', card: A('Card (Visa, Mastercard)', 'Carte (Visa, Mastercard)') };
-  v.innerHTML = `<h2>${A('Ways to pay', 'Moyens de paiement')}</h2>
+  const protHtml = await admProtectionCard();
+  v.innerHTML = protHtml + `<h2>${A('Ways to pay', 'Moyens de paiement')}</h2>
     <p class="small muted">${A('Switch a way to pay off and sellers can no longer choose it for a plan. Card plans that already renew by themselves keep renewing.', 'Désactive un moyen de paiement et les vendeurs ne peuvent plus le choisir pour une formule. Les formules par carte déjà en renouvellement automatique continuent.')}</p>
     <div class="lb" style="margin-bottom:22px">${(sw || []).map(m => `<div class="lb-row" style="grid-template-columns:minmax(0,1fr) auto;align-items:center"><div><strong>${names[m.method]}</strong>
         <div class="small muted">${who(m.method)}${m.updated_by ? ' · ' + A('changed', 'modifié') + ' ' + dt(m.updated_at) : ''}</div></div>
@@ -1534,6 +1539,7 @@ async function admPayments() {
     if (!ok) c.disabled = false;
   });
   if (me) me.payCfg = null; // sellers' pay window re-reads the switches
+  admProtectionWire();
 }
 async function admShops() {
   const v = $('aview'); const { data } = await sb.rpc('admin_shops', { p_q: ADM.q || null });
@@ -1642,7 +1648,8 @@ async function renderShop(handle) {
   if (drop) $('remind').onclick = async e => { e.target.disabled = true; let k = 'bayam.r.' + drop.id, done = false; try { done = !!localStorage.getItem(k); localStorage.setItem(k, '1'); } catch (x) {} if (!done) await sb.rpc('remind_drop', { p_drop: drop.id }); e.target.textContent = t('reminderSet'); };
   root.onclick = e => { const b = e.target.closest('[data-buy]'); if (b) orderDialog(s, prods.find(p => p.id === b.dataset.buy)); };
 }
-function orderDialog(s, p, va) {
+async function orderDialog(s, p, va) {
+  const P = await protCfg(), prot = P.enabled && protWays().length > 0;
   const f = $('dlg-form');
   f.innerHTML = `<div class="sheet-grab" aria-hidden="true"></div><h3>${t('orderSheetTitle')}</h3>
     <div class="mini">${thumb(p)}<span><b>${esc(p.name)}</b><span class="small muted">${va ? esc(vLabel(va)) + ' · ' : ''}${esc(s.name)}</span></span><span class="mp">${fmt(p.price)}</span></div>
@@ -1654,9 +1661,13 @@ function orderDialog(s, p, va) {
       <label for="o-rphone">${t('recPhone')}</label><input id="o-rphone" type="tel" placeholder="6 77 00 00 00"><p class="small muted">${t('recHint')}</p></div>
     <label for="o-hood">${t('deliveryHood')}</label><input id="o-hood" required maxlength="80" placeholder="Akwa, ${esc(s.city)}">
     <label for="o-ref">${t('refCode')}</label><input id="o-ref" maxlength="20">
-    <label>${t('youWillSend')}</label>
-    <div class="pay-opts"><label><input type="radio" name="pay" value="mtn_momo" checked><span class="dot" style="background:#ffcc00"></span>MTN MoMo</label><label><input type="radio" name="pay" value="orange_money"><span class="dot" style="background:#ff7900"></span>Orange Money</label></div>
-    <div class="sum"><div><span>${t('total')}</span><span>${fmt(p.price)}</span></div><div class="strong hl"><span>${t('depositNow', { pct: s.deposit_percent || 20 })}</span><span>≈ ${fmt(depOf(p.price, s.deposit_percent))}</span></div><div class="muted"><span>${t('payRider')}</span><span>≈ ${fmt(p.price - depOf(p.price, s.deposit_percent))}</span></div></div>
+    ${prot ? `<label>${A('How do you want to pay?', 'Comment veux-tu payer ?')}</label>
+    <div class="pm-choice"><label><input type="radio" name="pm" value="protected" checked><span><b>${IC('verified', 'style="width:15px;height:15px;vertical-align:-2px"')} ${A('Pay through Boutikwat (protected)', 'Payer via Boutikwat (protégé)')}</b><span class="small muted">${A(`Pay the full price now. Boutikwat keeps the money and only pays the seller once you have your order. Problem? Tell us within ${P.release_days} days of delivery.`, `Paie tout maintenant. Boutikwat garde l’argent et ne paie le vendeur qu’une fois ta commande reçue. Un problème ? Dis-le-nous dans les ${P.release_days} jours après la livraison.`)}</span></span></label>
+      <label><input type="radio" name="pm" value="direct"><span><b>${A('Pay the seller directly', 'Payer le vendeur directement')}</b><span class="small muted">${A(`Send a ${s.deposit_percent || 20}% deposit to the seller by MoMo, the rest to the rider.`, `Envoie un acompte de ${s.deposit_percent || 20} % au vendeur par MoMo, le reste au livreur.`)}</span></span></label></div>
+    <div id="o-prot">${protWaysHtml('pw')}</div>` : ''}
+    <div id="o-direct" ${prot ? 'hidden' : ''}><label>${t('youWillSend')}</label>
+    <div class="pay-opts"><label><input type="radio" name="pay" value="mtn_momo" checked><span class="dot" style="background:#ffcc00"></span>MTN MoMo</label><label><input type="radio" name="pay" value="orange_money"><span class="dot" style="background:#ff7900"></span>Orange Money</label></div></div>
+    <div class="sum" id="o-sum"></div>
     ${faresLine(s) ? `<p class="small muted">${faresLine(s)}</p>` : ''}
     <p class="err" id="o-err"></p>
     <label style="display:flex;gap:10px;align-items:flex-start;color:var(--ink);font-weight:400;margin-top:8px" class="small"><input id="o-ok" type="checkbox" required style="width:auto;min-height:0;margin-top:3px">
@@ -1664,6 +1675,16 @@ function orderDialog(s, p, va) {
     <div class="dlg-actions"><button type="submit" id="o-go">${t('confirmOrder')}</button><button type="button" class="ghost" id="o-x">${t('close')}</button></div>`;
   let giftMode = false; try { giftMode = sessionStorage.getItem('bayam.gift') === '1'; } catch (x) {}
   $('o-x').onclick = () => $('dlg').close();
+  const isProt = () => prot && f.querySelector('input[name=pm]:checked').value === 'protected';
+  const syncSum = () => {
+    const pr = isProt();
+    if (prot) { $('o-prot').hidden = !pr; $('o-direct').hidden = pr; }
+    const fee = protFee(p.price);
+    $('o-sum').innerHTML = pr
+      ? `<div><span>${t('total')}</span><span>${fmt(p.price)}</span></div>${fee ? `<div class="muted"><span>${A('Protection fee', 'Frais de protection')} (${P.fee_percent} %)</span><span>${fmt(fee)}</span></div>` : ''}<div class="strong hl"><span>${A('To pay now, held by Boutikwat', 'À payer maintenant, gardé par Boutikwat')}</span><span>${fmt(p.price + fee)}</span></div><div class="muted"><span>${A('The seller gets it after delivery', 'Le vendeur le reçoit après la livraison')}</span><span></span></div>`
+      : `<div><span>${t('total')}</span><span>${fmt(p.price)}</span></div><div class="strong hl"><span>${t('depositNow', { pct: s.deposit_percent || 20 })}</span><span>≈ ${fmt(depOf(p.price, s.deposit_percent))}</span></div><div class="muted"><span>${t('payRider')}</span><span>≈ ${fmt(p.price - depOf(p.price, s.deposit_percent))}</span></div>`;
+  };
+  f.querySelectorAll('input[name=pm]').forEach(r => r.onchange = syncSum); syncSum();
   const syncRec = () => {
     const abroad = isBuyerPhone($('o-phone').value) && !isCmMobile($('o-phone').value);
     if (abroad) $('o-other').checked = true;
@@ -1679,11 +1700,21 @@ function orderDialog(s, p, va) {
     const other = $('o-other').checked;
     if (other && !isCmMobile($('o-rphone').value)) { $('o-err').textContent = t('e_bad_recipient'); return; }
     $('o-go').disabled = true;
-    const pay = f.querySelector('input[name=pay]:checked').value;
+    const protNow = isProt(), way = protNow ? f.querySelector('input[name=pw]:checked').value : null;
+    const pay = protNow ? (way === 'orange' ? 'orange_money' : 'mtn_momo') : f.querySelector('input[name=pay]:checked').value;
     const { data, error } = await sb.rpc('place_order', { p_product: p.id, p_buyer_name: $('o-name').value.trim(), p_buyer_phone: $('o-phone').value, p_hood: $('o-hood').value.trim(), p_pay: pay, p_ref: $('o-ref').value.trim() || null, p_recipient_name: other ? $('o-rname').value.trim() : null, p_recipient_phone: other ? $('o-rphone').value : null, p_variant: va ? va.id : null });
     if (error) { $('o-go').disabled = false; $('o-err').textContent = errText(error); return; }
-    const o = data[0], phone = $('o-phone').value;
+    const o = data[0], phone = $('o-phone').value, bname = $('o-name').value.trim();
     try { localStorage.setItem('bayam.phone', phone); } catch (x) {}
+    if (protNow) {
+      f.innerHTML = `<div class="sheet-grab" aria-hidden="true"></div><h3>${t('orderedTitle')}</h3><p class="small muted">${t('yourCode')}</p><div class="big-code">${esc(o.tracking_code)}</div>
+        <p class="small">${A('Opening the payment…', 'Ouverture du paiement…')}</p><div id="o-pst"></div>
+        <div class="dlg-actions"><button type="button" id="o-retry" hidden>${A('Try again', 'Réessayer')}</button><a class="btn ghost" href="?t=${encodeURIComponent(o.tracking_code)}">${t('trackLink')}</a><button type="button" class="ghost" id="o-done">${t('close')}</button></div>`;
+      $('o-done').onclick = () => { $('dlg').close(); renderShop(s.handle); };
+      const go = async () => { $('o-retry').hidden = true; const done = await protPay(o.tracking_code, phone, way, bname, $('o-pst')); if (!done) $('o-retry').hidden = false; };
+      $('o-retry').onclick = go; go();
+      return;
+    }
     f.innerHTML = `<div class="sheet-grab" aria-hidden="true"></div><h3>${t('orderedTitle')}</h3><p class="small muted">${t('yourCode')}</p><div class="big-code">${esc(o.tracking_code)}</div>
       <div class="sum">${o.discount ? `<div><span>${t('discount')}</span><span>−${fmt(o.discount)}</span></div>` : ''}<div><strong>${t('depositNow', { pct: s.deposit_percent || 20 })}</strong><strong>${fmt(o.deposit)}</strong></div><div class="muted"><span>${t('payRider')}</span><span>${fmt(o.balance)}</span></div></div>
       <p class="small">${t('sendDeposit', { dep: fmt(o.deposit), pay: PAY[o.pay_method], phone: esc(s.phone), code: esc(o.tracking_code) })}</p>
@@ -1709,15 +1740,17 @@ function renderTrack(code) {
     const { data, error } = await sb.rpc('track_order', { p_code: $('tr-code').value, p_phone: $('tr-phone').value });
     if (error || !data || !data.length) { $('tr-err').textContent = error ? errText(error) : t('e_order_not_found'); $('tr-out').innerHTML = ''; return; }
     const o = data[0], i = STATUS.indexOf(o.status);
-    const done = o.status === 'delivered', bal = o.price - o.discount - o.deposit;
+    const done = o.status === 'delivered', bal = o.price - o.discount - o.deposit, prot = o.pay_mode === 'protected';
+    if (prot) await protCfg();
     $('tr-out').innerHTML = `<div class="trk-head"><div class="small">${t('code')} ${esc(o.tracking_code || $('tr-code').value.toUpperCase())}</div><h2>${t('s_' + o.status)}</h2>
         <div class="small">${esc(o.product_name)}${o.variant_label ? ' · ' + esc(o.variant_label) : ''} · <a style="color:#fff" href="?s=${encodeURIComponent(o.shop_handle)}">${esc(o.shop_name)}</a></div></div>
       ${o.status !== 'cancelled' ? `<div class="card"><ol class="timeline">${STATUS.map((k, n) => `<li class="${n < i || done ? 'done' : n === i ? 'now' : 'todo'}"><span class="dot">${n < i || done ? IC('check') : ''}</span><span><b>${t('s_' + k)}</b>${n === i && !done ? `<span>${t('tl_' + k)}</span>` : ''}</span></li>`).join('')}</ol></div>` : ''}
-      <div class="sum" style="margin-top:12px"><div><span>${t('depPaidLabel')}</span><span>${fmt(o.deposit)}</span></div><div class="strong"><span>${done ? t('balPaid') : t('payRider')}</span><span>${fmt(bal)}</span></div>${o.rider_name ? `<div class="muted"><span>${t('rider')}</span><span>${esc(o.rider_name)}</span></div>` : ''}</div>
+      ${prot ? protTrackHtml(o) : `<div class="sum" style="margin-top:12px"><div><span>${t('depPaidLabel')}</span><span>${fmt(o.deposit)}</span></div><div class="strong"><span>${done ? t('balPaid') : t('payRider')}</span><span>${fmt(bal)}</span></div>${o.rider_name ? `<div class="muted"><span>${t('rider')}</span><span>${esc(o.rider_name)}</span></div>` : ''}</div>`}
       ${o.my_referral_code ? `<div class="card" style="margin-top:12px"><h3>${t('yourRef')}</h3><p class="small">${t('yourRefText')}</p><div class="link-box"><code>${esc(o.my_referral_code)}</code><button class="sun" id="tr-copy">${t('copy')}</button></div></div>` : ''}
       ${o.can_review ? `<form class="card" id="rv" style="margin-top:12px"><h3>${t('leaveReview')}</h3>
         <label for="rv-stars">${t('stars')}</label><select id="rv-stars">${[5,4,3,2,1].map(n => `<option value="${n}">${'★'.repeat(n)}</option>`).join('')}</select>
         <label for="rv-body">${t('comment')}</label><textarea id="rv-body" maxlength="400"></textarea><p class="err" id="rv-err"></p><button type="submit">${t('send')}</button></form>` : ''}`;
+    if (prot) protTrackWire(o, $('tr-code').value, $('tr-phone').value, () => $('tr').requestSubmit());
     if (o.my_referral_code) $('tr-copy').onclick = ev => copy(o.my_referral_code, ev.target);
     if (o.can_review) $('rv').onsubmit = async ev => {
       ev.preventDefault();
@@ -1726,6 +1759,13 @@ function renderTrack(code) {
       $('rv').innerHTML = `<p>${t('thanksReview')}</p>`;
     };
   };
+  // back from a protected payment page: wait for the payment to be confirmed, then show the order
+  const opaid = new URLSearchParams(location.search).get('opaid');
+  if (opaid && code && phone) {
+    $('tr-out').innerHTML = `<div class="card"><p>${A('Checking your payment…', 'Vérification de ton paiement…')}</p><div id="tr-pst"></div></div>`;
+    protWait(code, phone, opaid, $('tr-pst')).then(() => { history.replaceState(null, '', '?t=' + encodeURIComponent(code)); $('tr').requestSubmit(); });
+    return;
+  }
   if (code && phone) $('tr').requestSubmit();
 }
 
@@ -2267,6 +2307,142 @@ function adFormDialog() {
     } catch (err) { $('af-err').textContent = errText(err); $('af-go').disabled = false; }
   };
   $('dlg').showModal();
+}
+
+/* ---------- Pay with Boutikwat: the buyer pays the order to Boutikwat, the money is held until delivery ----------
+   Off until the admin turns it on (Admin → Payments). The buyer is known by the tracking code and phone number. */
+let PROT = null;
+async function protCall(body) {
+  const c = window.BAYAM_CONFIG;
+  try {
+    const r = await fetch(c.supabaseUrl + '/functions/v1/payments/order', { method: 'POST',
+      headers: { apikey: c.supabaseKey, Authorization: 'Bearer ' + c.supabaseKey, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    return await r.json();
+  } catch (e) { return { error: 'network' }; }
+}
+async function protCfg() { if (!PROT) { const c = await protCall({ action: 'config' }); PROT = c && !c.error ? c : { enabled: false }; } return PROT; }
+const protFee = tot => (PROT && PROT.fee_percent > 0 ? Math.ceil(tot * PROT.fee_percent / 100 / 50) * 50 : 0);
+const protWays = () => ['mtn', 'orange', 'card'].filter(w => PROT && PROT.ways && PROT.ways[w]);
+const wayName = w => (w === 'card' ? A('Card (Visa, Mastercard)', 'Carte (Visa, Mastercard)') : { mtn: 'MTN MoMo', orange: 'Orange Money' }[w]);
+const protWaysHtml = name => `<div class="pay-opts${protWays().length > 2 ? ' one' : ''}">${protWays().map((w, i) => `<label><input type="radio" name="${name}" value="${w}" ${i ? '' : 'checked'}><span class="dot" style="background:${{ mtn: '#ffcc00', orange: '#ff7900', card: '#1a1f71' }[w]}"></span>${wayName(w)}</label>`).join('')}</div>`;
+const protErr = c => ({ protection_off: A('Paying through Boutikwat is not available right now.', 'Le paiement via Boutikwat n’est pas disponible pour le moment.'), method_off: t('pe_method_off'),
+  order_not_payable: A('This order can no longer be paid (it may have expired after 4 hours).', 'Cette commande ne peut plus être payée (elle a peut-être expiré après 4 heures).'),
+  too_many_attempts: A('Too many tries. Wait a little and try again.', 'Trop d’essais. Attends un peu et réessaie.'), bad_phone: t('e_bad_phone'), order_not_found: t('e_order_not_found') })[c] || t('pe_other');
+// Card or hosted checkout: go to the payment page. A prompt on the phone (Notch Pay): wait for it here.
+async function protPay(code, phone, method, name, out) {
+  const r = await protCall({ action: 'pay', code, phone, method, name });
+  if (r.url) { location.href = r.url; return true; }
+  if (r.payment_id) { out.innerHTML = `<p class="small">${A('Approve the payment on your phone…', 'Valide le paiement sur ton téléphone…')}</p>`; return await protWait(code, phone, r.payment_id, out); }
+  out.innerHTML = `<p class="err">${esc(protErr(r.error))}</p>`; return false;
+}
+async function protWait(code, phone, pid, out) {
+  for (let i = 0; i < 40; i++) {
+    const r = await protCall({ action: 'check', code, phone, payment_id: pid });
+    if (r.status === 'paid') { if (out) out.innerHTML = `<p class="ok-text">${A('Payment received. Boutikwat keeps it until you have your order.', 'Paiement reçu. Boutikwat le garde jusqu’à ce que tu aies ta commande.')}</p>`; return true; }
+    if (r.status === 'failed' || r.error) { if (out) out.innerHTML = `<p class="err">${A('The payment did not go through. You can try again.', 'Le paiement n’a pas abouti. Tu peux réessayer.')}</p>`; return false; }
+    await new Promise(res => setTimeout(res, 4000));
+  }
+  return false;
+}
+const buyerEscrow = o => ({ awaiting_payment: A('Not paid yet', 'Pas encore payé'), held: A('Paid · Boutikwat holds the money', 'Payé · Boutikwat garde l’argent'),
+  disputed: A('Problem reported · Boutikwat is looking into it', 'Problème signalé · Boutikwat s’en occupe'), released: A('Paid to the seller', 'Versé au vendeur'), paid_out: A('Paid to the seller', 'Versé au vendeur'),
+  refund_due: A('You will be refunded', 'Tu vas être remboursé'), refunded: A('Refunded', 'Remboursé') })[o.escrow_status] || '';
+function sellerEscrow(o) {
+  const pay = fmt(o.price - o.discount);
+  return ({ awaiting_payment: A('The buyer is paying through Boutikwat. Wait for the payment before packing.', 'Le client paie via Boutikwat. Attends le paiement avant d’emballer.'),
+    held: o.status === 'delivered' ? A(`Paid to Boutikwat. You get ${pay} once the buyer confirms, or by ${dd(o.release_at)}.`, `Payé à Boutikwat. Tu reçois ${pay} dès que le client confirme, ou au plus tard le ${dd(o.release_at)}.`)
+      : A(`Paid to Boutikwat: you can send it. You get ${pay} after delivery.`, `Payé à Boutikwat : tu peux l’envoyer. Tu reçois ${pay} après la livraison.`),
+    disputed: A('The buyer reported a problem. Boutikwat will contact you before paying.', 'Le client a signalé un problème. Boutikwat te contactera avant de payer.'),
+    released: A(`Released: Boutikwat is sending you ${pay} by MoMo.`, `Débloqué : Boutikwat t’envoie ${pay} par MoMo.`),
+    paid_out: A(`${pay} sent to you`, `${pay} t’a été envoyé`) + (o.payout_ref ? ` (${esc(o.payout_ref)})` : ''),
+    refund_due: A('The buyer is being refunded.', 'Le client est en cours de remboursement.'), refunded: A('Refunded to the buyer.', 'Remboursé au client.') })[o.escrow_status] || '';
+}
+function protTrackHtml(o) {
+  const tot = o.price - o.discount, paid = !['awaiting_payment'].includes(o.escrow_status);
+  const wait = o.escrow_status === 'awaiting_payment' && o.status === 'deposit_pending';
+  const held = o.escrow_status === 'held', delivered = o.status === 'delivered';
+  return `<div class="sum" style="margin-top:12px"><div><span>${t('total')}</span><span>${fmt(tot)}</span></div>${o.fee ? `<div class="muted"><span>${A('Protection fee', 'Frais de protection')}</span><span>${fmt(o.fee)}</span></div>` : ''}
+      <div class="strong"><span>${paid ? A('Paid through Boutikwat', 'Payé via Boutikwat') : A('To pay through Boutikwat', 'À payer via Boutikwat')}</span><span>${fmt(tot + o.fee)}</span></div>${o.rider_name ? `<div class="muted"><span>${t('rider')}</span><span>${esc(o.rider_name)}</span></div>` : ''}</div>
+    <div class="card prot-card" style="margin-top:12px"><div class="row" style="gap:8px;align-items:center">${IC('verified', 'style="width:18px;height:18px;color:var(--ok)"')}<strong>${buyerEscrow(o)}</strong></div>
+      ${wait ? `<p class="small">${A('Choose how to pay. The seller only gets the money after you receive your order.', 'Choisis comment payer. Le vendeur ne reçoit l’argent qu’après ta réception.')}</p>${protWaysHtml('tpw')}<div id="tp-st"></div><button type="button" id="tp-pay">${A('Pay', 'Payer')} ${fmt(tot + o.fee)}</button>` : ''}
+      ${held && delivered ? `<p class="small">${A(`Got your order and all is well? Release the payment to the seller. If you do nothing, it is released on ${dd(o.release_at)}.`, `Commande reçue et tout va bien ? Débloque le paiement au vendeur. Sans action de ta part, il sera débloqué le ${dd(o.release_at)}.`)}</p>
+        <div class="row"><button type="button" class="ok" id="tp-ok">${A('I received it, pay the seller', 'Je l’ai reçue, payer le vendeur')}</button></div>` : ''}
+      ${held ? `<p class="small"><button type="button" class="linkish" id="tp-prob">${A('Report a problem with this order', 'Signaler un problème avec cette commande')}</button></p>` : ''}
+      ${o.escrow_status === 'disputed' ? `<p class="small">${A('We have your message. Boutikwat will call you and the seller before deciding.', 'Nous avons ton message. Boutikwat t’appellera, ainsi que le vendeur, avant de décider.')}</p>` : ''}
+      <p class="err" id="tp-err"></p></div>`;
+}
+function protTrackWire(o, code, phone, reload) {
+  if ($('tp-pay')) $('tp-pay').onclick = async () => { $('tp-pay').disabled = true; const w = document.querySelector('input[name=tpw]:checked').value;
+    const okPaid = await protPay(code, phone, w, '', $('tp-st')); if (okPaid) reload(); else $('tp-pay').disabled = false; };
+  if ($('tp-ok')) $('tp-ok').onclick = async () => {
+    if (!(await confirmBox(A('Release the payment to the seller? Do this only if you received your order and it is as described.', 'Débloquer le paiement au vendeur ? Fais-le seulement si tu as reçu ta commande et qu’elle est conforme.')))) return;
+    const { error } = await sb.rpc('confirm_received', { p_code: code, p_phone: phone });
+    if (error) { $('tp-err').textContent = errText(error); return; } reload(); };
+  if ($('tp-prob')) $('tp-prob').onclick = async () => {
+    const r = await promptBox(A('What went wrong? Boutikwat holds the money until this is sorted.', 'Qu’est-ce qui ne va pas ? Boutikwat garde l’argent jusqu’à ce que ce soit réglé.'));
+    if (!r) return;
+    const { error } = await sb.rpc('report_order_problem', { p_code: code, p_phone: phone, p_reason: r });
+    if (error) { $('tp-err').textContent = errText(error); return; } reload(); };
+}
+
+/* ---------- admin: protected payments ---------- */
+async function admProtectionCard() {
+  const { data: c } = await sb.rpc('admin_protection');
+  if (!c) return '';
+  return `<h2>${A('Pay with Boutikwat (held until delivery)', 'Payer via Boutikwat (gardé jusqu’à la livraison)')}</h2>
+    <div class="card" style="margin-bottom:22px"><p class="small">${A('When on, buyers can pay the full price to Boutikwat. The money is held, then released to the seller when the buyer confirms, or by itself a few days after delivery. You pay sellers and refund buyers from the Held money tab.', 'Activé, les clients peuvent payer tout le prix à Boutikwat. L’argent est gardé, puis débloqué au vendeur quand le client confirme, ou tout seul quelques jours après la livraison. Tu paies les vendeurs et rembourses les clients depuis l’onglet Fonds retenus.')}</p>
+      <p class="small" style="color:var(--coral)"><b>${A('Before switching on:', 'Avant d’activer :')}</b> ${A('legal advice on holding buyers’ money (CEMAC rules), Flutterwave live for MTN and Orange, and a way to pay sellers out.', 'un avis juridique sur la garde de l’argent des clients (règles CEMAC), Flutterwave en réel pour MTN et Orange, et un moyen de payer les vendeurs.')}</p>
+      <form id="pr-f" class="grid3" style="align-items:end;gap:12px">
+        <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="pr-on" ${c.enabled ? 'checked' : ''} style="width:auto;min-height:0"> <b>${c.enabled ? A('On', 'Activé') : A('Off', 'Désactivé')}</b></label>
+        <div><label for="pr-fee">${A('Fee paid by the buyer (%)', 'Frais payés par le client (%)')}</label><input id="pr-fee" type="number" min="0" max="15" step="1" value="${c.fee_percent}"></div>
+        <div><label for="pr-days">${A('Days after delivery before release', 'Jours après livraison avant déblocage')}</label><input id="pr-days" type="number" min="1" max="14" step="1" value="${c.release_days}"></div>
+        <div><button type="submit">${t('save')}</button></div></form>
+      ${c.updated_by ? `<p class="small muted">${A('Changed', 'Modifié')} ${dt(c.updated_at)} · ${esc(c.updated_by)}</p>` : ''}</div>`;
+}
+function admProtectionWire() {
+  const f = $('pr-f'); if (!f) return;
+  f.onsubmit = async e => { e.preventDefault();
+    const on = $('pr-on').checked, fee = Math.max(0, Math.min(15, +$('pr-fee').value || 0)), days = Math.max(1, Math.min(14, +$('pr-days').value || 3));
+    if (on && !(await confirmBox(A('Switch on Pay with Boutikwat? Buyers will be able to pay orders to Boutikwat from now on.', 'Activer Payer via Boutikwat ? Les clients pourront payer leurs commandes à Boutikwat dès maintenant.')))) return;
+    PROT = null;
+    await admAct('admin_set_protection', { p_enabled: on, p_fee: fee, p_days: days }, t('saved'));
+  };
+}
+let HELD_FILTER = 'open';
+async function admHeld() {
+  const v = $('aview');
+  const { data, error } = await sb.rpc('admin_held_orders', { p_filter: HELD_FILTER });
+  if (error) { v.innerHTML = `<p class="err">${esc(errText(error))}</p>`; return; }
+  const F = [['open', A('To handle', 'À traiter')], ['disputed', A('Problems', 'Problèmes')], ['released', A('To pay sellers', 'À payer aux vendeurs')], ['refund_due', A('To refund', 'À rembourser')], ['held', A('Held', 'Gardés')], ['paid_out', A('Paid out', 'Versés')], ['refunded', A('Refunded', 'Remboursés')], ['all', A('All', 'Tous')]];
+  const L = { held: A('Held', 'Gardé'), disputed: A('Problem reported', 'Problème signalé'), released: A('Released: pay the seller', 'Débloqué : payer le vendeur'), refund_due: A('Refund the buyer', 'Rembourser le client'), refunded: A('Refunded', 'Remboursé'), paid_out: A('Paid to seller', 'Versé au vendeur'), awaiting_payment: A('Not paid', 'Non payé') };
+  const NOTE = { 'confirmed by the buyer': A('confirmed by the buyer', 'confirmé par le client'), 'released automatically': A('released automatically after delivery', 'débloqué tout seul après la livraison'),
+    'cancelled by the seller': A('cancelled by the seller', 'annulée par le vendeur'), 'released by Boutikwat': A('released by Boutikwat', 'débloqué par Boutikwat'), 'refunded by Boutikwat': A('refunded by Boutikwat', 'remboursé par Boutikwat'),
+    'paid after the order expired; sold out': A('paid after the order expired; sold out', 'payé après l’expiration de la commande ; épuisé') };
+  const sum = k => (data || []).filter(r => r.escrow_status === k).reduce((a, r) => a + (k === 'released' ? r.payout : r.total), 0);
+  v.innerHTML = `<div class="row" style="justify-content:space-between;align-items:flex-end"><div><h2>${A('Held money', 'Fonds retenus')}</h2>
+      <p class="small muted">${A('Buyers’ payments made through Boutikwat. Pay the seller by MoMo once released, then record the reference. Refunds are made in Stripe or Flutterwave first, then recorded here.', 'Paiements des clients faits via Boutikwat. Paie le vendeur par MoMo une fois débloqué, puis note la référence. Les remboursements se font d’abord dans Stripe ou Flutterwave, puis se notent ici.')}</p></div>
+      <select id="hf" style="width:auto">${F.map(([k, n]) => `<option value="${k}" ${k === HELD_FILTER ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+    ${HELD_FILTER === 'open' ? `<div class="held-tiles"><div><b>${fmt(sum('held'))}</b><span>${A('held now', 'gardé maintenant')}</span></div><div><b>${fmt(sum('released'))}</b><span>${A('to pay sellers', 'à payer aux vendeurs')}</span></div><div><b>${fmt(sum('refund_due') + sum('disputed'))}</b><span>${A('refunds or problems', 'remboursements ou problèmes')}</span></div></div>` : ''}
+    <div class="lb">${(data || []).map(r => `<div class="lb-row held-row"><div>
+        <strong>${esc(r.product_name)}</strong> · <a href="?s=${encodeURIComponent(r.shop_handle)}" target="_blank" rel="noopener">${esc(r.shop_name)}</a> · <code>${esc(r.tracking_code)}</code>
+        <div class="small muted">${dt(r.created_at)} · ${esc(r.buyer_name)} +${esc(r.buyer_phone)} · ${PAY[r.pay_method] || ''}${r.provider ? ' · ' + esc(r.provider) + (r.provider_ref ? ' ' + esc(r.provider_ref) : '') : ''} · ${t('s_' + r.status)}</div>
+        <div class="small">${A('Buyer paid', 'Client a payé')} <b>${fmt(r.total)}</b>${r.fee ? ` (${A('fee', 'frais')} ${fmt(r.fee)})` : ''} · ${A('seller gets', 'vendeur reçoit')} <b>${fmt(r.payout)}</b> ${A('on MoMo', 'sur MoMo')} ${esc(r.shop_phone || '')}</div>
+        ${r.dispute_reason ? `<div class="small" style="color:var(--coral)">${A('Buyer says:', 'Le client dit :')} “${esc(r.dispute_reason)}”</div>` : ''}
+        ${r.release_at && r.escrow_status === 'held' ? `<div class="small muted">${A('Released by itself on', 'Débloqué tout seul le')} ${dt(r.release_at)}</div>` : ''}
+        ${r.payout_ref ? `<div class="small muted">${A('Payout ref', 'Réf. versement')} ${esc(r.payout_ref)} · ${dt(r.paid_out_at)}</div>` : ''}${r.escrow_note ? `<div class="small muted">${esc(NOTE[r.escrow_note] || r.escrow_note)}</div>` : ''}</div>
+      <div class="held-acts"><span class="pill ${['paid_out', 'refunded'].includes(r.escrow_status) ? 'ok' : ['disputed', 'refund_due', 'released'].includes(r.escrow_status) ? 'sun' : ''}">${L[r.escrow_status]}</span>
+        ${['held', 'disputed'].includes(r.escrow_status) ? `<button class="ok" data-esc="release" data-id="${r.id}" style="min-height:36px;font-size:13px">${A('Release to seller', 'Débloquer au vendeur')}</button>` : ''}
+        ${r.escrow_status === 'released' ? `<button class="sun" data-esc="paid_out" data-id="${r.id}" style="min-height:36px;font-size:13px">${A('Mark paid to seller', 'Marquer versé')}</button>` : ''}
+        ${['held', 'disputed', 'refund_due'].includes(r.escrow_status) ? `<button class="ghost" data-esc="refund" data-id="${r.id}" style="min-height:36px;font-size:13px">${A('Mark refunded', 'Marquer remboursé')}</button>` : ''}</div></div>`).join('') || `<div class="empty">${A('Nothing here.', 'Rien ici.')}</div>`}</div>`;
+  $('hf').onchange = e => { HELD_FILTER = e.target.value; admHeld(); };
+  v.onclick = async e => {
+    const b = e.target.closest('[data-esc]'); if (!b) return;
+    const act = b.dataset.esc; let note = null;
+    if (act === 'paid_out') { note = await promptBox(A('MoMo or transfer reference of the payment to the seller:', 'Référence MoMo ou du virement au vendeur :')); if (!note) return; }
+    else if (act === 'refund') { if (!(await confirmBox(A('Have you refunded the buyer in Stripe or Flutterwave? This marks the order refunded and cancels it if not delivered.', 'As-tu remboursé le client dans Stripe ou Flutterwave ? La commande sera marquée remboursée et annulée si elle n’est pas livrée.')))) return; note = A('refunded by Boutikwat', 'remboursé par Boutikwat'); }
+    else if (!(await confirmBox(A('Release this money to the seller?', 'Débloquer cet argent au vendeur ?')))) return;
+    await admAct('admin_escrow', { p_order: b.dataset.id, p_action: act, p_note: note });
+  };
 }
 
 setLang(lang);

@@ -20,6 +20,7 @@ globalThis.fetch = async (url, init = {}) => {
   if (url.includes('/rest/v1/payment_alerts')) return new Response('', { status: 201 });
   if (url.includes('/rest/v1/shops?stripe_customer_id=eq.cus_1')) return J([{ id: 's1' }]);
   if (url.includes('/rest/v1/shops?id=eq.s1&select=stripe_subscription_id')) return J([{ stripe_subscription_id: 'sub_1' }]);
+  if (url.includes('/rest/v1/rpc/refund_order_payment')) return J(null);
   return J({ err: 'unmocked ' + url }, 500);
 };
 const post = (b) => handler(new Request('https://x/functions/v1/payments/checkout', { method: 'POST', headers: { authorization: 'Bearer t', origin: 'https://boutikwat.ayongnestudio.com' }, body: JSON.stringify(b) }));

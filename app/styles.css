@@ -414,3 +414,22 @@ nav.tabs .pill.sun{margin-left:4px;padding:0 7px;min-height:0}
 .prt{color:#a77700;font-weight:700}
 .review-card.is-hidden{opacity:.7;border-style:dashed}
 .rev-list{max-height:60vh;overflow:auto}
+
+/* Pay with Boutikwat (protected payment) */
+.pm-choice{display:grid;gap:8px}
+.pm-choice label{margin:0;border:2px solid var(--line);border-radius:12px;padding:12px;display:flex;gap:10px;align-items:flex-start;color:var(--ink);cursor:pointer;font-weight:400}
+.pm-choice label>span{display:grid;gap:3px}
+.pm-choice input{width:auto;min-height:0;margin-top:3px}
+.pm-choice label:has(input:checked){border-color:var(--coral)}
+#o-prot{margin-top:8px}
+.prot-line{display:flex;gap:6px;align-items:flex-start;font-size:13px;margin:6px 0}
+.prot-line .pill{flex:none;display:inline-flex;gap:4px;align-items:center}
+.prot-card{border-left:4px solid var(--ok)}
+.ok-text{color:var(--ok);font-weight:600}
+.held-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:10px;margin:10px 0 16px}
+.held-tiles div{background:var(--card,#fff);border:1px solid var(--line);border-radius:var(--r-md);padding:12px}
+.held-tiles b{display:block;font:800 20px/1.1 Sora,sans-serif}
+.held-tiles span{font-size:12px;color:var(--mute)}
+.held-row{grid-template-columns:minmax(0,1fr) auto}
+.held-acts{text-align:right;display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+@media (max-width:640px){.held-row{grid-template-columns:1fr}.held-acts{flex-direction:row;flex-wrap:wrap;justify-content:flex-start;align-items:center;text-align:left}}

@@ -387,4 +387,8 @@ reviewsN:['{n} reviews','{n} avis'], seeAllReviews:['See all {n} reviews','Voir 
 reviewsSellerText:['Buyers can review you once their order is delivered. A short, polite reply shows other buyers you care. It appears under the review on your shop page.','Les clients peuvent laisser un avis une fois livrés. Une réponse courte et polie montre aux autres que tu t’en occupes. Elle s’affiche sous l’avis sur ta boutique.'],
 reviewHiddenBy:['Hidden by Boutikwat','Masqué par Boutikwat'], yourReply:['Your reply','Ta réponse'], replyPh:['Thank you! …','Merci ! …'], saveReply:['Update reply','Modifier la réponse'], postReply:['Reply','Répondre'],
 noReviewsSeller:['No reviews yet. After a delivery, send the buyer their tracking link: they can leave a review there.','Pas encore d’avis. Après une livraison, envoie au client son lien de suivi : il peut y laisser un avis.'],
+e_protected_wait:['This order is paid through Boutikwat: it turns to paid by itself when the buyer’s payment arrives.','Cette commande est payée via Boutikwat : elle passe à « payée » toute seule quand le paiement du client arrive.'],
+e_too_late:['Too late: the money has already been released or refunded.','Trop tard : l’argent a déjà été versé ou remboursé.'],
+e_reason_needed:['Please say what went wrong (a few words).','Dis-nous ce qui ne va pas (quelques mots).'],
+e_ref_needed:['Enter the payment reference.','Saisis la référence du paiement.'],
 };
